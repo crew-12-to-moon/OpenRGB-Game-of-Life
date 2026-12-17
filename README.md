@@ -18,7 +18,7 @@ Works on **Windows and macOS** with any keyboard OpenRGB can control in *Direct*
 |---|---|
 | OpenRGB | 0.9 or newer (1.x recommended). Your keyboard must appear in OpenRGB with a **Direct** mode. |
 | Python | 3.8 or newer |
-| OS | Windows 10/11, macOS 12+. Linux should work but has no installer yet. |
+| OS | Windows 10/11 (tested). macOS 12+ (scripts included, not yet tested on a real Mac: reports welcome). Linux should work but has no installer yet. |
 
 **Is my keyboard supported?** Open OpenRGB. If your keyboard is listed and you can change individual key colours in *Direct* mode, it works.
 Many wireless keyboards only expose RGB control **when connected by USB cable**.
