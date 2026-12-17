@@ -6,6 +6,7 @@ per LED, like the effects in life.py. `grid` gives cols, rows, n (LED count) and
 """
 import math
 import random
+from collections import deque
 
 import numpy as np
 
@@ -21,7 +22,8 @@ DEFAULTS = {
     "ant": {
         "steps_per_second": 150,     # ant moves; a highway usually appears after ~10,000 steps
         "reset_steps": 40000,        # start over with a clean grid after this many steps
-        "colors": {"cell": [0, 255, 40], "ant": [255, 0, 0]}          # green trail, red ant
+        "ant_trail": 0.4,            # seconds of red trail behind the ant (it moves several cells per frame)
+        "colors": {"cell": [0, 255, 40], "ant": [255, 0, 0]}          # green cells, red ant
     },
     "lenia": {
         "creatures": 3,              # Orbium creatures at the start (and after a reset)
@@ -212,6 +214,8 @@ class LangtonsAnt(CellEffect):
         self.cx, self.cy = 0.0, 0.0              # camera
         self.steps = 0
         self.pending = 0.0
+        n = max(1, int(self.p["steps_per_second"] * self.p["ant_trail"]))
+        self.path = deque(maxlen=n)              # the ant's most recent positions, newest last
 
     def advance(self, dt):
         self.pending += dt * self.p["steps_per_second"]
@@ -224,12 +228,24 @@ class LangtonsAnt(CellEffect):
             w[i, j] ^= 1
             self.x += (0, 1, 0, -1)[self.d]
             self.y += (-1, 0, 1, 0)[self.d]
+            self.path.append((self.x, self.y))
         self.steps += n
         if self.steps > self.p["reset_steps"]:
             self.reset()
         k = min(1.0, dt * 2.5)                   # camera eases towards the ant
         self.cx += (self.x - self.cx) * k
         self.cy += (self.y - self.cy) * k
+        # ...but never lets it leave the keyboard (the board is only a few rows tall)
+        mx, my = min(2, self.W // 4), min(1, self.H // 4)
+        x0, y0 = self.window()
+        if self.x < x0 + mx:
+            self.cx -= x0 + mx - self.x
+        elif self.x > x0 + self.W - 1 - mx:
+            self.cx += self.x - (x0 + self.W - 1 - mx)
+        if self.y < y0 + my:
+            self.cy -= y0 + my - self.y
+        elif self.y > y0 + self.H - 1 - my:
+            self.cy += self.y - (y0 + self.H - 1 - my)
 
     def window(self):
         x0 = int(round(self.cx)) - self.W // 2
@@ -244,12 +260,26 @@ class LangtonsAnt(CellEffect):
         x0, y0 = self.window()
         ys = (np.arange(self.H) + y0) % self.N
         xs = (np.arange(self.W) + x0) % self.N
-        view = self.world[np.ix_(ys, xs)]
-        img = view[..., None] * self.colour("cell")
-        ac, ar = self.x - x0, self.y - y0
-        if 0 <= ac < self.W and 0 <= ar < self.H:
-            img[ar, ac] = self.colour("ant")
-        return img
+        return self.world[np.ix_(ys, xs)][..., None] * self.colour("cell")
+
+    def render(self, dt):
+        # The cells fade smoothly, but the ant is drawn on top at full strength: it moves several
+        # cells per frame, so fading it would leave it too faint to see. A short red trail of its
+        # latest positions shows where it is going, even when it crosses a spot with no key.
+        self.advance(dt)
+        self.shown += (self.image() - self.shown) * min(1.0, dt / self.FADE)
+        img = self.shown.copy()
+        x0, y0 = self.window()
+        red = self.colour("ant")
+        n = len(self.path)
+        for k, (x, y) in enumerate(self.path):  # oldest first, so the newest ends on top
+            c, r = x - x0, y - y0
+            if 0 <= c < self.W and 0 <= r < self.H:
+                a = ((k + 1) / n) ** 2           # trail fades towards its tail
+                img[r, c] = img[r, c] * (1 - a) + red * a
+        px = np.zeros((self.g.n, 3))
+        px[self.idx] = img[self.kr, self.kc]
+        return px.tolist()
 
 
 ORBIUM = np.array([   # Orbium unicaudatus, the classic Lenia glider (Bert Chan), R=13

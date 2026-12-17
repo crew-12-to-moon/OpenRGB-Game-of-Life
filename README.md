@@ -13,7 +13,7 @@ Works on **Windows and macOS** with any keyboard OpenRGB can control in *Direct*
 | 4 | `gravity` | **N-body gravity**. A gold star and red, orange, green and lime planets orbit and pull on each other. Each key glows with the gravitational influence of the bodies near it: a faint ember glow shows the star's gravity well, and each body lights the keys around it, leaving a short trail. **Every key press launches a new planet** from that key into orbit. Planets flung out of the system are replaced. |
 | 5 | `brain` | **Brian's Brain**. Cells are off, on (amber) or dying (red); an off cell fires when exactly two neighbours are on. Endless **moving pulses**. A key press fires a pair of cells. |
 | 6 | `wireworld` | **Wireworld**. Electrons (lime head, red tail) race along a copper circuit of wires, splitting at junctions and cancelling head-on. **Press a dark key to lay wire there; press a wire to send an electron.** |
-| 7 | `ant` | **Langton's Ant**. One red ant leaving a green trail on a large hidden grid, with the keyboard as a window that follows it. Chaos for about 10,000 steps (about a minute), then it suddenly builds a straight **highway**. A key press flips the cell under it. |
+| 7 | `ant` | **Langton's Ant**. One red ant (drawn with a short red trail, since it moves several cells per frame) flipping cells green on a large hidden grid, with the keyboard as a window that always keeps it in view. Chaos for about 10,000 steps (about a minute), then it suddenly builds a straight **highway**. A key press flips the cell under it. |
 | 8 | `lenia` | **Lenia**, a continuous cellular automaton. Bioluminescent green **Orbium** creatures glide around the keyboard like living organisms; collisions merge, scatter or kill them. A key press releases a new creature. |
 | 9 | `highlife` | **HighLife** (B36/S23). Like Life, but cells are also born with 6 neighbours, which gives it a **self-replicating** pattern. A key press drops a replicator. Magma colours: yellow births, orange cells that turn red with age. |
 | 0 | `cyclic` | **Cyclic cellular automaton**. Each cell advances through a 12-step colour wheel (red, orange, gold, lime, green) when a neighbour is one step ahead. Random noise organises itself into **spirals and travelling waves**. A key press scrambles the cells under it. |
@@ -118,7 +118,7 @@ Edit `config.json` (created from `config.example.json`), then restart.
 | `highlife.colors` | yellow / orange / red / dark red | Like `colors`, for HighLife (uses `step_seconds` too) |
 | `brain` | `step_seconds` 0.12, `colors.on / dying` | Brian's Brain speed and colours |
 | `wireworld` | `step_seconds` 0.1, `colors.wire / head / tail` | Wireworld speed and colours |
-| `ant` | `steps_per_second` 150, `reset_steps` 40000, `colors.cell / ant` | Ant speed, when to start over, colours |
+| `ant` | `steps_per_second` 150, `reset_steps` 40000, `ant_trail` 0.4, `colors.cell / ant` | Ant speed, when to start over, seconds of red trail, colours |
 | `lenia` | `creatures` 3, `steps_per_second` 20, `colors` (4 stops) | Creatures at start, speed, colour scale from empty to dense |
 | `cyclic` | `states` 12, `steps_per_second` 8, `colors` (wheel) | Number of states in the cycle, speed, colour wheel it loops through |
 | `rule30` | `rule` 30, `step_seconds` 0.15, `colors.new / old` | Any rule 0–255 (try 90, 110, 150), speed, colours |

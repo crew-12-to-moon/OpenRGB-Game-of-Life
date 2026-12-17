@@ -79,6 +79,7 @@
   "ant": {
     "steps_per_second": 150,
     "reset_steps": 40000,
+    "ant_trail": 0.4,
     "colors": {
       "cell": [0, 255, 40],
       "ant": [255, 0, 0]
