@@ -301,14 +301,58 @@ class App:
         if key == K.ctrl_r:
             self.rctrl = False
 
-    def run_device(self, client, dev):
+    # When a keyboard is plugged in or switched to wired mode, its USB interfaces appear one by one
+    # and OpenRGB re-detects it several times, so it can vanish and reappear for a few seconds.
+    # These timings ride that out instead of restarting on every blip.
+    POLL_S = 0.5        # how often to look for the keyboard while waiting
+    SETTLE_S = 2.0      # it must stay present this long before we start
+    CHECK_S = 2.0       # how often to confirm it is still there while running
+    GRACE_S = 10.0      # how long it may be missing before we count it as gone
+
+    def find(self, client):
+        client.update()                        # socket errors propagate: OpenRGB itself is gone
+        return find_keyboard(client, self.cfg["device"])
+
+    def wait_until_settled(self, client):
+        """Block until the keyboard has been present for SETTLE_S continuously."""
+        since = None
+        while True:
+            dev = self.find(client)
+            now = time.time()
+            if dev is None:
+                since = None
+            elif since is None:
+                since = now
+            elif now - since >= self.SETTLE_S:
+                return dev
+            time.sleep(self.POLL_S)
+
+    def reattach(self, client):
+        """Keyboard missing or a write failed: wait up to GRACE_S for it to come back."""
+        end = time.time() + self.GRACE_S
+        while time.time() < end:
+            dev = self.find(client)
+            if dev is not None:
+                return dev
+            time.sleep(self.POLL_S)
+        return None
+
+    def attach(self, dev):
         grid = Grid(dev)
-        log("running on %s (%d x %d grid, %d LEDs)" % (dev.name, grid.cols, grid.rows, grid.n))
         try:
             dev.set_mode("direct")
         except Exception:
-            log("device has no Direct mode; trying anyway")
-        self.life = Life(self.cfg, grid)
+            pass
+        same = self.life is not None and (self.life.g.cols, self.life.g.rows, self.life.g.n) == (grid.cols, grid.rows, grid.n)
+        if same:
+            self.life.g = grid                 # keep the running game across reconnects
+        else:
+            self.life = Life(self.cfg, grid)
+        return grid
+
+    def run_device(self, client, dev):
+        grid = self.attach(dev)
+        log("running on %s (%d x %d grid, %d LEDs)" % (dev.name, grid.cols, grid.rows, grid.n))
         period = 1.0 / self.cfg["fps"]
         last, last_check = time.time(), time.time()
         while True:
@@ -320,36 +364,40 @@ class App:
                     self.life.drop_glider(*cell)
             px = self.life.render(dt)
             b = self.brightness
-            dev.set_colors([RGBColor(*[int(min(255, max(0, v)) * b) for v in p]) for p in px], fast=True)
-            if now - last_check > 5:           # is the keyboard still there?
+            ok = True
+            try:
+                dev.set_colors([RGBColor(*[int(min(255, max(0, v)) * b) for v in p]) for p in px], fast=True)
+            except (ConnectionError, OSError):
+                raise                          # OpenRGB closed: handled by run()
+            except Exception:
+                ok = False                     # device list changed under us
+            if not ok or now - last_check > self.CHECK_S:
                 last_check = now
-                client.update()
-                dev = find_keyboard(client, self.cfg["device"])
-                if dev is None:
-                    log("keyboard gone; waiting for it to come back")
-                    return
+                fresh = self.find(client)
+                if fresh is None or not ok:
+                    fresh = self.reattach(client)
+                    if fresh is None:
+                        log("keyboard gone; waiting for it to come back")
+                        return
+                    grid = self.attach(fresh)
+                    log("keyboard re-detected by OpenRGB; continuing")
+                dev = fresh                    # always write to the current device object
             time.sleep(max(0.0, period - (time.time() - now)))
 
     def run(self):
         listener = keyboard.Listener(on_press=self.on_press, on_release=self.on_release)
         listener.daemon = True
         listener.start()
-        waiting_logged = False
         while True:
             try:
                 ensure_openrgb(self.cfg)
                 client = OpenRGBClient(self.cfg["host"], self.cfg["port"], "OpenRGB-Game-of-Life")
                 while True:
-                    dev = find_keyboard(client, self.cfg["device"])
-                    if dev:
-                        waiting_logged = False
-                        self.run_device(client, dev)
-                    elif not waiting_logged:
+                    if self.find(client) is None:
                         log("waiting for keyboard%s (plug it in by cable / wired mode)" %
                             (" '%s'" % self.cfg["device"] if self.cfg["device"] else ""))
-                        waiting_logged = True
-                    time.sleep(3)
-                    client.update()
+                    dev = self.wait_until_settled(client)
+                    self.run_device(client, dev)
             except KeyboardInterrupt:
                 return
             except Exception as e:            # OpenRGB closed, device vanished mid-write, ...
