@@ -5,7 +5,10 @@ Effects (hold Right Ctrl and press Left / Right to switch; the choice is remembe
 - life:  Conway's Game of Life. Each key press drops a glider at that key. New cells spark gold,
          living cells glow green and slowly cool to blue with age, dying cells flash red.
 - fluid: a small Navier-Stokes ("stable fluids") simulation. Each key press stirs the fluid
-         and injects colour, which swirls into vortices and drifts around the keyboard.
+         and injects colour (soft, matte tones), which swirls into vortices and drifts around.
+- reaction: Gray-Scott reaction-diffusion. Two chemicals react and spread into Turing patterns
+         (coral, spots, dividing cells, stripes) that slowly morph from one kind to the next.
+         Each key press drops a fresh seed that grows into the pattern.
 
 - Reads the keyboard's key grid (matrix map) from OpenRGB, so it adapts to any layout.
 - All colours and speeds are configurable in config.json.
@@ -39,7 +42,7 @@ DEFAULTS = {
     "port": 6742,
     "launch_openrgb": True,          # start OpenRGB (minimized, with SDK server) if it is not running
     "openrgb_path": "",              # empty = default install location for this OS
-    "effect": "life",                # effect at first start: "life" or "fluid" (Right Ctrl + Left/Right switches)
+    "effect": "life",                # effect at first start: "life", "fluid" or "reaction" (Right Ctrl + Left/Right switches)
     "step_seconds": 0.8,            # Game of Life: time per generation
     "seed_density": 0.33,
     "stale_generations": 12,         # reseed when the pattern freezes or loops for this long
@@ -55,7 +58,15 @@ DEFAULTS = {
     "age_start": 3,                  # generations before a cell starts turning to the "old" colour
     "age_full": 14,                  # generations until it is fully the "old" colour
     "fluid": {
-        "palette": [[255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 90, 255]],   # colours injected in turn
+        "palette": [                 # colours injected in turn (muted, matte tones)
+            [200, 75, 45],           # terracotta
+            [190, 140, 40],          # ochre
+            [110, 150, 80],          # sage
+            [40, 130, 125],          # teal
+            [70, 90, 160],           # slate blue
+            [180, 90, 110]           # dusty rose
+        ],
+        "intensity": 0.8,            # peak brightness of the fluid (0..1); lower = softer, more matte
         "resolution": 4,             # simulation cells per key, in each direction
         "speed": 1.0,                # simulation speed multiplier
         "splat_force": 8.0,          # how hard a key press stirs the fluid (keys per second)
@@ -64,6 +75,17 @@ DEFAULTS = {
         "colour_fade": 0.45,         # how fast colour fades (per second)
         "motion_fade": 0.35,         # how fast motion dies down (per second)
         "ambient": 0.35              # gentle background stirring when idle (0 = off)
+    },
+    "reaction": {
+        "patterns": ["coral", "spots", "mitosis", "stripes"],   # cycled in this order
+        "pattern_seconds": 90,       # time on each pattern before morphing into the next
+        "steps_per_second": 400,     # reaction speed: higher = patterns grow faster
+        "resolution": 3,             # simulation cells per key, in each direction
+        "colors": {                  # chemical concentration: none -> some -> most
+            "background": [0, 25, 35],
+            "body": [200, 70, 40],
+            "core": [230, 160, 80]
+        }
     }
 }
 STATE_FILE = os.path.join(HERE, ".state.json")     # remembers brightness
@@ -118,9 +140,13 @@ def load_config(path):
             user = json.load(f)
         colors = user.pop("colors", {})
         fluid = user.pop("fluid", {})
+        reaction = user.pop("reaction", {})
+        reaction_colors = reaction.pop("colors", {})
         cfg.update(user)
         cfg["colors"].update(colors)
         cfg["fluid"].update(fluid)
+        cfg["reaction"].update(reaction)
+        cfg["reaction"]["colors"].update(reaction_colors)
     return cfg
 
 
@@ -436,13 +462,100 @@ class Fluid:
         self.step(dt * self.p["speed"])
         S, g = self.S, self.g
         keys = self.dye.reshape(g.rows, S, g.cols, S, 3).mean(axis=(1, 3))   # average per key
-        keys = np.clip(keys, 0.0, 1.0) ** 0.8 * 255
+        # Matte look: keep each key's hue, but roll its brightness off softly instead of letting
+        # channels clip, so overlapping colours blend into soft tones rather than glaring white.
+        peak = keys.max(axis=2, keepdims=True)
+        hue = keys / np.maximum(peak, 1e-6)
+        level = (1.0 - np.exp(-2.5 * peak)) * self.p["intensity"]
+        keys = hue * level * 255
         px = np.zeros((g.n, 3))
         px[self.idx] = keys[self.rows, self.cols]
         return px.tolist()
 
 
-EFFECTS = {"life": Life, "fluid": Fluid}
+class Reaction:
+    """Gray-Scott reaction-diffusion: two chemicals react and spread, forming Turing patterns
+    (coral, spots, dividing cells, stripes). The pattern type slowly morphs from one to the next;
+    a key press drops a fresh seed of the second chemical at that key."""
+
+    PATTERNS = {"coral": (0.0545, 0.062), "spots": (0.030, 0.062),      # feed rate f, kill rate k
+                "mitosis": (0.0367, 0.0649), "stripes": (0.029, 0.057)}
+    DU, DV = 0.5, 0.25                                                  # diffusion rates
+
+    def __init__(self, cfg, grid):
+        self.g, self.p = grid, cfg["reaction"]
+        S = self.S = max(1, int(self.p["resolution"]))
+        self.W, self.H = grid.cols * S, grid.rows * S
+        self.U = np.ones((self.H, self.W))
+        self.V = np.zeros((self.H, self.W))
+        self.Y, self.X = np.mgrid[0:self.H, 0:self.W]
+        self.order = [n for n in self.p["patterns"] if n in self.PATTERNS] or ["coral"]
+        self.current = 0
+        self.f, self.k = self.PATTERNS[self.order[0]]
+        self.clock, self.pending_steps = 0.0, 0.0
+        c = self.p["colors"]
+        self.stops = [np.array(c[n], float) for n in ("background", "body", "core")]
+        cells = list(grid.led_at.items())
+        self.cols = np.array([c for (c, r), i in cells], int)
+        self.rows = np.array([r for (c, r), i in cells], int)
+        self.idx = np.array([i for (c, r), i in cells], int)
+        self.reseed()
+
+    def seed(self, x, y, radius):
+        dx = (self.X - x + self.W / 2) % self.W - self.W / 2
+        dy = (self.Y - y + self.H / 2) % self.H - self.H / 2
+        m = dx * dx + dy * dy <= radius * radius
+        self.U[m] = 0.5
+        self.V[m] = 0.25 + np.random.random(m.sum()) * 0.05
+
+    def reseed(self):
+        self.U[:] = 1.0
+        self.V[:] = 0.0
+        for _ in range(4):
+            self.seed(random.uniform(0, self.W), random.uniform(0, self.H), self.S * 0.9)
+
+    def on_key(self, col, row):
+        S = self.S
+        self.seed(col * S + (S - 1) / 2, row * S + (S - 1) / 2, S * 0.9)
+
+    def lap(self, a):
+        r = np.roll
+        edges = r(a, 1, 0) + r(a, -1, 0) + r(a, 1, 1) + r(a, -1, 1)
+        corners = r(r(a, 1, 0), 1, 1) + r(r(a, 1, 0), -1, 1) + r(r(a, -1, 0), 1, 1) + r(r(a, -1, 0), -1, 1)
+        return 0.2 * edges + 0.05 * corners - a
+
+    def render(self, dt):
+        # slowly morph from one pattern type to the next
+        self.clock += dt
+        if self.clock > self.p["pattern_seconds"]:
+            self.clock = 0.0
+            self.current = (self.current + 1) % len(self.order)
+        tf, tk = self.PATTERNS[self.order[self.current]]
+        ease = min(1.0, dt / 8.0)
+        self.f += (tf - self.f) * ease
+        self.k += (tk - self.k) * ease
+        # react and diffuse
+        self.pending_steps += dt * self.p["steps_per_second"]
+        n = min(int(self.pending_steps), 60)
+        self.pending_steps -= int(self.pending_steps)
+        U, V, f, k = self.U, self.V, self.f, self.k
+        for _ in range(n):
+            uvv = U * V * V
+            U += self.DU * self.lap(U) - uvv + f * (1 - U)
+            V += self.DV * self.lap(V) + uvv - (f + k) * V
+        if V.max() < 0.02:                   # pattern died out
+            self.reseed()
+        # colour: background -> body -> core by concentration of the second chemical
+        S, g = self.S, self.g
+        x = np.clip(V.reshape(g.rows, S, g.cols, S).mean(axis=(1, 3)) / 0.33, 0.0, 1.0)[..., None]
+        a, b, c = self.stops
+        keys = np.where(x < 0.5, a + (b - a) * (x * 2), b + (c - b) * (x * 2 - 1))
+        px = np.zeros((g.n, 3))
+        px[self.idx] = keys[self.rows, self.cols]
+        return px.tolist()
+
+
+EFFECTS = {"life": Life, "fluid": Fluid, "reaction": Reaction}
 ORDER = list(EFFECTS)
 
 
@@ -594,7 +707,7 @@ class App:
 
 
 def main():
-    p = argparse.ArgumentParser(description="Reactive lighting effects (Game of Life, fluid) on an OpenRGB keyboard.")
+    p = argparse.ArgumentParser(description="Reactive lighting effects (Game of Life, fluid, reaction-diffusion) on an OpenRGB keyboard.")
     p.add_argument("--config", default=os.path.join(HERE, "config.json"), help="path to config.json")
     p.add_argument("--list", action="store_true", help="list OpenRGB devices and exit")
     p.add_argument("--effect", choices=ORDER, help="start with this effect")

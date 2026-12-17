@@ -1,6 +1,6 @@
 # OpenRGB Game of Life
 
-Conway's **Game of Life** (and a **fluid simulation**) running live on your per-key RGB keyboard, through [OpenRGB](https://openrgb.org).
+Conway's **Game of Life**, a **fluid simulation** and **reaction-diffusion** running live on your per-key RGB keyboard, through [OpenRGB](https://openrgb.org).
 Works on **Windows and macOS** with any keyboard OpenRGB can control in *Direct* mode.
 
 **Effects.** Switch with **Right Ctrl + Left / Right** (remembered).
@@ -8,7 +8,8 @@ Works on **Windows and macOS** with any keyboard OpenRGB can control in *Direct*
 | Effect | What you see |
 |---|---|
 | `life` | Game of Life. 🟡 New cells spark **gold**, 🟢 living cells glow **green** and 🔵 slowly cool to **blue** as they age, 🔴 dying cells flash **red**. **Every key you press drops a glider** at that key. Reseeds itself when the pattern dies out or freezes. |
-| `fluid` | A Navier-Stokes fluid ("stable fluids" with vorticity confinement). **Every key press stirs the fluid and injects colour**, which swirls into vortices and drifts around the keyboard. Typing pushes the flow in the direction you type. |
+| `fluid` | A Navier-Stokes fluid ("stable fluids" with vorticity confinement). **Every key press stirs the fluid and injects colour**, which swirls into vortices and drifts around the keyboard. Typing pushes the flow in the direction you type. Colours are soft, matte tones that blend instead of glaring. |
+| `reaction` | Gray-Scott **reaction-diffusion** (Turing patterns). Two chemicals react and spread until the keyboard grows organic patterns like coral, animal spots, dividing cells or zebra stripes, slowly morphing from one kind to the next. **Every key press drops a fresh seed** that grows into the pattern. |
 
 - 🔆 **Right Ctrl + Up / Down** changes brightness (remembered).
 - 🔌 Runs in the background at login, **waits for your keyboard** (e.g. until a wireless keyboard is plugged in by cable) and starts OpenRGB for you.
@@ -79,13 +80,14 @@ Edit `config.json` (created from `config.example.json`), then restart.
 | `device` | `""` | Part of the keyboard name; empty = first keyboard |
 | `launch_openrgb` | `true` | Start OpenRGB (minimized, SDK server on) if it is not running |
 | `openrgb_path` | `""` | Path to OpenRGB if it is not in the default place |
-| `effect` | `"life"` | Effect at first start: `life` or `fluid`. After that, the last effect you picked with Right Ctrl + Left / Right is used |
+| `effect` | `"life"` | Effect at first start: `life`, `fluid` or `reaction`. After that, the last effect you picked with Right Ctrl + Left / Right is used |
 | `step_seconds` | `0.8` | Life: time per generation (lower = faster, e.g. 0.35) |
 | `seed_density` | `0.33` | Share of keys alive after a reseed |
 | `stale_generations` | `12` | Reseed after this many generations without change |
 | `colors.born / alive / old / dying / empty` | gold / green / blue / red / off | `[r, g, b]` colours |
 | `age_start`, `age_full` | `3`, `14` | Generations over which living cells fade from `alive` to `old` |
-| `fluid.palette` | red, gold, green, blue | Colours injected by key presses, in turn |
+| `fluid.palette` | terracotta, ochre, sage, teal, slate blue, dusty rose | Colours injected by key presses, in turn |
+| `fluid.intensity` | `0.8` | Peak fluid brightness (0–1); lower = softer, more matte |
 | `fluid.speed` | `1.0` | Simulation speed |
 | `fluid.splat_force` | `8.0` | How hard a key press stirs the fluid (keys per second) |
 | `fluid.splat_radius` | `1.6` | Size of a key press disturbance, in keys |
@@ -93,6 +95,11 @@ Edit `config.json` (created from `config.example.json`), then restart.
 | `fluid.colour_fade`, `fluid.motion_fade` | `0.45`, `0.35` | How fast colour and motion die down (per second) |
 | `fluid.ambient` | `0.35` | Gentle background stirring when idle (0 = dark when idle) |
 | `fluid.resolution` | `4` | Simulation cells per key in each direction |
+| `reaction.patterns` | coral, spots, mitosis, stripes | Pattern types, cycled in this order |
+| `reaction.pattern_seconds` | `90` | Time on each pattern before morphing into the next |
+| `reaction.steps_per_second` | `400` | Reaction speed: higher = patterns grow faster |
+| `reaction.colors.background / body / core` | deep teal / coral / sand | Colour from no chemical to the most |
+| `reaction.resolution` | `3` | Simulation cells per key in each direction |
 | `host`, `port` | `127.0.0.1`, `6742` | OpenRGB SDK server |
 
 Tip: LEDs show pure channels best. Colours built from full red/green/blue values (like `[255, 255, 0]`) look much cleaner than in-between mixes.
@@ -101,8 +108,9 @@ Tip: LEDs show pure channels best. Colours built from full red/green/blue values
 
 `life.py` connects to the OpenRGB SDK server, finds your keyboard and reads its **matrix map**, the grid of which LED sits under which key.
 Life runs on that grid with wrapping edges. The fluid runs on a grid 4× finer than the keys (advection, pressure projection and vorticity confinement, with NumPy), and each key shows the average colour under it.
+Reaction-diffusion is the Gray-Scott model on a grid 3× finer than the keys: its feed and kill rates are eased from one pattern type to the next.
 Every frame is sent in *Direct* mode, about 40 times per second.
-Key presses are matched to LEDs by name, so the glider or splash lands under the key you pressed.
+Key presses are matched to LEDs by name, so the glider, splash or seed lands under the key you pressed.
 Every 5 seconds it checks that the keyboard is still there. If it disappears (unplugged, switched to wireless), the program waits until it comes back.
 
 ## Troubleshooting

@@ -20,7 +20,8 @@
   "age_start": 3,
   "age_full": 14,
   "fluid": {
-    "palette": [[255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 90, 255]],
+    "palette": [[200, 75, 45], [190, 140, 40], [110, 150, 80], [40, 130, 125], [70, 90, 160], [180, 90, 110]],
+    "intensity": 0.8,
     "resolution": 4,
     "speed": 1.0,
     "splat_force": 8.0,
@@ -29,5 +30,16 @@
     "colour_fade": 0.45,
     "motion_fade": 0.35,
     "ambient": 0.35
+  },
+  "reaction": {
+    "patterns": ["coral", "spots", "mitosis", "stripes"],
+    "pattern_seconds": 90,
+    "steps_per_second": 400,
+    "resolution": 3,
+    "colors": {
+      "background": [0, 25, 35],
+      "body": [200, 70, 40],
+      "core": [230, 160, 80]
+    }
   }
 }
