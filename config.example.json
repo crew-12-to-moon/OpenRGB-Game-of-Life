@@ -51,5 +51,65 @@
     "star_color": [255, 170, 0],
     "planet_colors": [[0, 255, 255], [0, 255, 0], [255, 0, 0], [0, 60, 255], [255, 255, 0]],
     "field_color": [0, 30, 160]
+  },
+  "highlife": {
+    "colors": {
+      "born": [0, 255, 255],
+      "alive": [0, 90, 255],
+      "old": [0, 255, 90],
+      "dying": [255, 60, 0],
+      "empty": [0, 0, 0]
+    }
+  },
+  "brain": {
+    "step_seconds": 0.12,
+    "colors": {
+      "on": [0, 255, 255],
+      "dying": [0, 40, 255]
+    }
+  },
+  "wireworld": {
+    "step_seconds": 0.1,
+    "colors": {
+      "wire": [90, 45, 0],
+      "head": [0, 200, 255],
+      "tail": [255, 20, 0]
+    }
+  },
+  "ant": {
+    "steps_per_second": 150,
+    "reset_steps": 40000,
+    "colors": {
+      "cell": [255, 80, 0],
+      "ant": [0, 255, 255]
+    }
+  },
+  "lenia": {
+    "creatures": 3,
+    "steps_per_second": 20,
+    "colors": [[0, 0, 0], [0, 20, 160], [0, 200, 255], [255, 210, 0]]
+  },
+  "cyclic": {
+    "states": 12,
+    "steps_per_second": 8
+  },
+  "rule30": {
+    "rule": 30,
+    "step_seconds": 0.15,
+    "colors": {
+      "new": [255, 200, 0],
+      "old": [255, 0, 0]
+    }
+  },
+  "sandpile": {
+    "grains_per_second": 4,
+    "key_grains": 3,
+    "step_seconds": 0.05,
+    "colors": {
+      "1": [0, 20, 120],
+      "2": [0, 200, 60],
+      "3": [255, 170, 0],
+      "topple": [255, 0, 0]
+    }
   }
 }

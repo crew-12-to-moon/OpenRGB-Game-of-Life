@@ -11,6 +11,10 @@ Effects (hold Right Ctrl and press Left / Right to switch; the choice is remembe
          Each key press drops a fresh seed that grows into the pattern.
 - gravity: N-body gravity. A star and planets pull on each other; keys glow with the gravitational
          influence of the bodies near them. Each key press launches a new planet into orbit.
+- brain, wireworld, ant, lenia, highlife, cyclic, rule30, sandpile: cellular automata
+         (see automata.py; HighLife is below, next to Life).
+- Right after switching, the board dims for a moment and the number-row key for the effect lights
+  up (1 = life ... 9 = highlife, 0 = cyclic, - = rule30, = = sandpile).
 
 - Reads the keyboard's key grid (matrix map) from OpenRGB, so it adapts to any layout.
 - All colours and speeds are configurable in config.json.
@@ -33,6 +37,8 @@ import sys
 import time
 
 import numpy as np
+
+import automata
 from openrgb import OpenRGBClient
 from openrgb.utils import DeviceType, RGBColor, ZoneType
 from pynput import keyboard
@@ -44,7 +50,7 @@ DEFAULTS = {
     "port": 6742,
     "launch_openrgb": True,          # start OpenRGB (minimized, with SDK server) if it is not running
     "openrgb_path": "",              # empty = default install location for this OS
-    "effect": "life",                # effect at first start: "life", "fluid", "reaction" or "gravity" (Right Ctrl + Left/Right switches)
+    "effect": "life",                # effect at first start, e.g. "life", "fluid", "lenia" (see README for all 12) (Right Ctrl + Left/Right switches)
     "step_seconds": 0.8,            # Game of Life: time per generation
     "seed_density": 0.33,
     "stale_generations": 12,         # reseed when the pattern freezes or loops for this long
@@ -100,6 +106,10 @@ DEFAULTS = {
         "field_color": [0, 30, 160]  # faint glow of the star's gravity well
     }
 }
+DEFAULTS.update(json.loads(json.dumps(automata.DEFAULTS)))
+DEFAULTS["highlife"] = {
+    "colors": {"born": [0, 255, 255], "alive": [0, 90, 255], "old": [0, 255, 90], "dying": [255, 60, 0], "empty": [0, 0, 0]}
+}
 STATE_FILE = os.path.join(HERE, ".state.json")     # remembers brightness
 GLIDER = [(1, -1), (2, 0), (0, 1), (1, 1), (2, 1)]
 
@@ -150,18 +160,17 @@ def load_config(path):
     if path and os.path.exists(path):
         with open(path, encoding="utf-8-sig") as f:   # tolerate a BOM (Windows PowerShell)
             user = json.load(f)
-        colors = user.pop("colors", {})
-        fluid = user.pop("fluid", {})
-        reaction = user.pop("reaction", {})
-        reaction_colors = reaction.pop("colors", {})
-        gravity = user.pop("gravity", {})
-        cfg.update(user)
-        cfg["colors"].update(colors)
-        cfg["fluid"].update(fluid)
-        cfg["gravity"].update(gravity)
-        cfg["reaction"].update(reaction)
-        cfg["reaction"]["colors"].update(reaction_colors)
+        merge(cfg, user)
     return cfg
+
+
+def merge(base, extra):
+    """Merge extra into base; nested sections (like "colors") are merged key by key."""
+    for k, v in extra.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            merge(base[k], v)
+        else:
+            base[k] = v
 
 
 def load_state():
@@ -275,12 +284,18 @@ class Grid:
 
 
 class Life:
+    BIRTH, SURVIVE = {3}, {2, 3}          # B3/S23: Conway's rules
+
     def __init__(self, cfg, grid):
         self.cfg, self.g = cfg, grid
-        self.cols_c = {k: tuple(v) for k, v in cfg["colors"].items()}
+        self.cols_c = {k: tuple(v) for k, v in self.palette(cfg).items()}
         self.seed()
         self.prev = [[False] * grid.rows for _ in range(grid.cols)]
         self.timer = 0.0
+
+    @staticmethod
+    def palette(cfg):
+        return cfg["colors"]
 
     def seed(self):
         g, d = self.g, self.cfg["seed_density"]
@@ -306,7 +321,7 @@ class Life:
             for r in range(H):
                 nb = sum(g[(c + dc) % W][(r + dr) % H]
                          for dc in (-1, 0, 1) for dr in (-1, 0, 1) if dc or dr)
-                new[c][r] = nb == 3 or (g[c][r] and nb == 2)
+                new[c][r] = nb in self.SURVIVE if g[c][r] else nb in self.BIRTH
         self.prev, self.cells = g, new
         for c in range(W):
             for r in range(H):
@@ -700,7 +715,29 @@ class Gravity:
         return px.tolist()
 
 
-EFFECTS = {"life": Life, "fluid": Fluid, "reaction": Reaction, "gravity": Gravity}
+class HighLife(Life):
+    """HighLife (B36/S23): like Life, but a dead cell with 6 neighbours is also born. That one change
+    gives it a replicator, a pattern that makes copies of itself. A key press drops a replicator."""
+    BIRTH = {3, 6}
+    REPLICATOR = [(2, 0), (3, 0), (4, 0), (1, 1), (4, 1), (0, 2), (4, 2), (0, 3), (3, 3), (0, 4), (1, 4), (2, 4)]
+
+    @staticmethod
+    def palette(cfg):
+        return cfg["highlife"]["colors"]
+
+    def on_key(self, col, row):
+        for dc, dr in self.REPLICATOR:
+            c, r = (col + dc - 2) % self.g.cols, (row + dr - 2) % self.g.rows
+            if not self.cells[c][r]:
+                self.cells[c][r] = True
+                self.age[c][r] = 1
+        self.stale = 0
+
+
+EFFECTS = {"life": Life, "fluid": Fluid, "reaction": Reaction, "gravity": Gravity,
+           "brain": automata.BriansBrain, "wireworld": automata.Wireworld, "ant": automata.LangtonsAnt,
+           "lenia": automata.Lenia, "highlife": HighLife, "cyclic": automata.Cyclic,
+           "rule30": automata.Rule30, "sandpile": automata.Sandpile}
 ORDER = list(EFFECTS)
 
 
@@ -791,6 +828,18 @@ class App:
             self.fx = EFFECTS[self.effect_name](self.cfg, grid)
         return grid
 
+    MARK_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
+
+    def mark_effect(self, px, grid):
+        """Right after switching, dim the board and light the number-row key for the effect."""
+        i = ORDER.index(self.effect_name)
+        px = [[v * 0.2 for v in p] for p in px]
+        if i < len(self.MARK_KEYS):
+            cell = grid.cell_of.get(self.MARK_KEYS[i])
+            if cell in grid.led_at:
+                px[grid.led_at[cell]] = [255, 255, 255]
+        return px
+
     def run_device(self, client, dev):
         grid = self.attach(dev)
         log("running %s on %s (%d x %d grid, %d LEDs)" % (self.effect_name, dev.name, grid.cols, grid.rows, grid.n))
@@ -804,11 +853,14 @@ class App:
                 self.fx = EFFECTS[self.effect_name](self.cfg, grid)
                 self.pending.clear()
                 log("switched to", self.effect_name)
+                self.marker_until = now + 1.2
             while self.pending:
                 cell = grid.cell_of.get(self.pending.pop(0))
                 if cell:
                     self.fx.on_key(*cell)
             px = self.fx.render(dt)
+            if now < getattr(self, "marker_until", 0):
+                px = self.mark_effect(px, grid)
             b = self.brightness
             ok = True
             try:
@@ -852,7 +904,7 @@ class App:
 
 
 def main():
-    p = argparse.ArgumentParser(description="Reactive lighting effects (Game of Life, fluid, reaction-diffusion, gravity) on an OpenRGB keyboard.")
+    p = argparse.ArgumentParser(description="Reactive lighting effects (Game of Life, fluid, gravity, cellular automata) on an OpenRGB keyboard.")
     p.add_argument("--config", default=os.path.join(HERE, "config.json"), help="path to config.json")
     p.add_argument("--list", action="store_true", help="list OpenRGB devices and exit")
     p.add_argument("--effect", choices=ORDER, help="start with this effect")

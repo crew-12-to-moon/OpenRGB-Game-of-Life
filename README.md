@@ -1,16 +1,24 @@
 # OpenRGB Game of Life
 
-Conway's **Game of Life**, a **fluid simulation**, **reaction-diffusion** and **N-body gravity** running live on your per-key RGB keyboard, through [OpenRGB](https://openrgb.org).
+Twelve live simulations on your per-key RGB keyboard, from Conway's **Game of Life** to **fluid dynamics**, **N-body gravity** and **Lenia**,, through [OpenRGB](https://openrgb.org).
 Works on **Windows and macOS** with any keyboard OpenRGB can control in *Direct* mode.
 
-**Effects.** Switch with **Right Ctrl + Left / Right** (remembered).
+**Effects.** Switch with **Right Ctrl + Left / Right** (remembered). Right after switching, the board dims for a moment and the number-row key of the new effect lights up (shown as **#** below).
 
-| Effect | What you see |
-|---|---|
-| `life` | Game of Life. 🟡 New cells spark **gold**, 🟢 living cells glow **green** and 🔵 slowly cool to **blue** as they age, 🔴 dying cells flash **red**. **Every key you press drops a glider** at that key. Reseeds itself when the pattern dies out or freezes. |
-| `fluid` | A Navier-Stokes fluid ("stable fluids" with vorticity confinement). **Every key press stirs the fluid and injects colour**, which swirls into vortices and drifts around the keyboard. Typing pushes the flow in the direction you type. Vivid lava-and-ocean colours (red, orange, gold, aqua, blue) that stay saturated where they blend. |
-| `reaction` | Gray-Scott **reaction-diffusion** (Turing patterns). Two chemicals react and spread until the keyboard grows organic patterns like coral, animal spots, dividing cells or zebra stripes, slowly morphing from one kind to the next. **Every key press drops a fresh seed** that grows into the pattern. |
-| `gravity` | **N-body gravity**. A gold star and coloured planets orbit and pull on each other. Each key glows with the gravitational influence of the bodies near it: a faint blue glow shows the star's gravity well, and each body lights the keys around it, leaving a short trail. **Every key press launches a new planet** from that key into orbit. Planets flung out of the system are replaced. |
+| # | Effect | What you see |
+|---|---|---|
+| 1 | `life` | Game of Life. 🟡 New cells spark **gold**, 🟢 living cells glow **green** and 🔵 slowly cool to **blue** as they age, 🔴 dying cells flash **red**. **Every key you press drops a glider** at that key. Reseeds itself when the pattern dies out or freezes. |
+| 2 | `fluid` | A Navier-Stokes fluid ("stable fluids" with vorticity confinement). **Every key press stirs the fluid and injects colour**, which swirls into vortices and drifts around the keyboard. Typing pushes the flow in the direction you type. Vivid lava-and-ocean colours (red, orange, gold, aqua, blue) that stay saturated where they blend. |
+| 3 | `reaction` | Gray-Scott **reaction-diffusion** (Turing patterns). Two chemicals react and spread until the keyboard grows organic patterns like coral, animal spots, dividing cells or zebra stripes, slowly morphing from one kind to the next. **Every key press drops a fresh seed** that grows into the pattern. |
+| 4 | `gravity` | **N-body gravity**. A gold star and coloured planets orbit and pull on each other. Each key glows with the gravitational influence of the bodies near it: a faint blue glow shows the star's gravity well, and each body lights the keys around it, leaving a short trail. **Every key press launches a new planet** from that key into orbit. Planets flung out of the system are replaced. |
+| 5 | `brain` | **Brian's Brain**. Cells are off, on (cyan) or dying (blue); an off cell fires when exactly two neighbours are on. Endless **moving pulses**. A key press fires a pair of cells. |
+| 6 | `wireworld` | **Wireworld**. Electrons (blue head, red tail) race along an amber circuit of wires, splitting at junctions and cancelling head-on. **Press a dark key to lay wire there; press a wire to send an electron.** |
+| 7 | `ant` | **Langton's Ant**. One ant on a large hidden grid, with the keyboard as a window that follows it. Chaos for about 10,000 steps (about a minute), then it suddenly builds a straight **highway**. A key press flips the cell under it. |
+| 8 | `lenia` | **Lenia**, a continuous cellular automaton. **Orbium** creatures glide around the keyboard like living organisms; collisions merge, scatter or kill them. A key press releases a new creature. |
+| 9 | `highlife` | **HighLife** (B36/S23). Like Life, but cells are also born with 6 neighbours, which gives it a **self-replicating** pattern. A key press drops a replicator. Cyan births, blue cells that turn green with age. |
+| 0 | `cyclic` | **Cyclic cellular automaton**. Each cell advances through 12 rainbow colours when a neighbour is one colour ahead. Random noise organises itself into **spirals and travelling waves**. A key press scrambles the cells under it. |
+| - | `rule30` | **Rule 30** (or any elementary rule). Each new row is computed from the one above and scrolls down the keyboard: a waterfall of **chaotic triangles**, gold when new, fading to red. A key press flips that column. |
+| = | `sandpile` | **Abelian sandpile**. Grains (blue, green, gold = 1, 2, 3) pile onto keys; a key with 4 topples into its neighbours, setting off **cascading avalanches** that flash red. Key presses drop extra grains. |
 
 - 🔆 **Right Ctrl + Up / Down** changes brightness (remembered).
 - 🔌 Runs in the background at login, **waits for your keyboard** (e.g. until a wireless keyboard is plugged in by cable) and starts OpenRGB for you.
@@ -81,7 +89,7 @@ Edit `config.json` (created from `config.example.json`), then restart.
 | `device` | `""` | Part of the keyboard name; empty = first keyboard |
 | `launch_openrgb` | `true` | Start OpenRGB (minimized, SDK server on) if it is not running |
 | `openrgb_path` | `""` | Path to OpenRGB if it is not in the default place |
-| `effect` | `"life"` | Effect at first start: `life`, `fluid`, `reaction` or `gravity`. After that, the last effect you picked with Right Ctrl + Left / Right is used |
+| `effect` | `"life"` | Effect at first start: any name from the effects table. After that, the last effect you picked with Right Ctrl + Left / Right is used |
 | `step_seconds` | `0.8` | Life: time per generation (lower = faster, e.g. 0.35) |
 | `seed_density` | `0.33` | Share of keys alive after a reseed |
 | `stale_generations` | `12` | Reseed after this many generations without change |
@@ -107,6 +115,14 @@ Edit `config.json` (created from `config.example.json`), then restart.
 | `gravity.speed` | `1.0` | Simulation speed |
 | `gravity.trail_fade` | `4.0` | How fast trails fade (per second); lower = longer trails |
 | `gravity.star_color`, `planet_colors`, `field_color` | gold; cyan, green, red, blue, yellow; deep blue | Colours of the star, the planets (in turn) and the gravity-well glow |
+| `highlife.colors` | cyan / blue / green / orange | Like `colors`, for HighLife (uses `step_seconds` too) |
+| `brain` | `step_seconds` 0.12, `colors.on / dying` | Brian's Brain speed and colours |
+| `wireworld` | `step_seconds` 0.1, `colors.wire / head / tail` | Wireworld speed and colours |
+| `ant` | `steps_per_second` 150, `reset_steps` 40000, `colors.cell / ant` | Ant speed, when to start over, colours |
+| `lenia` | `creatures` 3, `steps_per_second` 20, `colors` (4 stops) | Creatures at start, speed, colour scale from empty to dense |
+| `cyclic` | `states` 12, `steps_per_second` 8 | Number of colours in the cycle, speed |
+| `rule30` | `rule` 30, `step_seconds` 0.15, `colors.new / old` | Any rule 0–255 (try 90, 110, 150), speed, colours |
+| `sandpile` | `grains_per_second` 4, `key_grains` 3, `step_seconds` 0.05, `colors.1 / 2 / 3 / topple` | Drop rate, grains per key press, avalanche speed, colours |
 | `host`, `port` | `127.0.0.1`, `6742` | OpenRGB SDK server |
 
 Tip: LEDs show pure channels best. Colours built from full red/green/blue values (like `[255, 255, 0]`) look much cleaner than in-between mixes.
@@ -116,6 +132,7 @@ Tip: LEDs show pure channels best. Colours built from full red/green/blue values
 `life.py` connects to the OpenRGB SDK server, finds your keyboard and reads its **matrix map**, the grid of which LED sits under which key.
 Life runs on that grid with wrapping edges. The fluid runs on a grid 4× finer than the keys (advection, pressure projection and vorticity confinement, with NumPy), and each key shows the average colour under it.
 Reaction-diffusion is the Gray-Scott model on a grid 3× finer than the keys: its feed and kill rates are eased from one pattern type to the next.
+The cellular automata live in `automata.py`. Lenia, cyclic CA and Langton's Ant run on grids finer than (or larger than) the keyboard; Lenia uses FFT convolution with the Orbium creature from Bert Chan's Lenia.
 Gravity integrates all body-to-body forces with velocity Verlet (8 substeps per frame, softened at close range), in a square space stretched to fill the keyboard.
 Every frame is sent in *Direct* mode, about 40 times per second.
 Key presses are matched to LEDs by name, so the glider, splash, seed or planet starts under the key you pressed.

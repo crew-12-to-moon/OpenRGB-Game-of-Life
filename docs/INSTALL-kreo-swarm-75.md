@@ -49,8 +49,8 @@ Unplug the cable or switch back to 2.4 GHz / Bluetooth and the keyboard returns 
 | You want to | Do this |
 |---|---|
 | Brighter / dimmer | Hold **Right Ctrl**, press **Up** / **Down** |
-| Switch effect (Game of Life → fluid → reaction-diffusion → gravity) | Hold **Right Ctrl**, press **Left** / **Right** |
-| Drop a glider (life) / splash colour (fluid) / seed a pattern (reaction) / launch a planet (gravity) | Press any key |
+| Switch effect (12 effects, see the README) | Hold **Right Ctrl**, press **Left** / **Right**. The number-row key of the new effect lights up for a moment (1 = Life … = = sandpile) |
+| Interact (glider, splash, seed, planet, electron, creature, grains, ...) | Press any key |
 | Restart | `scripts\windows\start.ps1` |
 | Stop until next login | `scripts\windows\stop.ps1` |
 | Stop starting at login | `scripts\windows\uninstall.ps1` |
