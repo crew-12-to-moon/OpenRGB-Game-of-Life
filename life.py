@@ -66,13 +66,13 @@ DEFAULTS = {
     "age_start": 3,                  # generations before a cell starts turning to the "old" colour
     "age_full": 14,                  # generations until it is fully the "old" colour
     "fluid": {
-        "palette": [                 # colours injected in turn: vivid "lava and ocean" tones
+        "palette": [                 # colours injected in turn: vivid "lava and jungle" tones
             [255, 0, 0],             # red
             [255, 70, 0],            # orange
             [255, 190, 0],           # gold
-            [0, 255, 170],           # aqua
-            [0, 150, 255],           # sky blue
-            [0, 30, 255]             # deep blue
+            [150, 255, 0],           # lime
+            [0, 255, 50],            # green
+            [255, 20, 10]            # crimson
         ],
         "intensity": 1.0,            # peak brightness of the fluid (0..1)
         "saturation": 0.85,          # keeps blended colours vivid (0 = plain mixing, 1 = fully saturated)
@@ -90,10 +90,10 @@ DEFAULTS = {
         "pattern_seconds": 30,       # time on each pattern before morphing into the next
         "steps_per_second": 1200,    # reaction speed: higher = patterns grow faster
         "resolution": 3,             # simulation cells per key, in each direction
-        "colors": {                  # chemical concentration: none -> some -> most
-            "background": [0, 25, 35],
-            "body": [200, 70, 40],
-            "core": [230, 160, 80]
+        "colors": {                  # chemical concentration: none -> some -> most (glowing embers)
+            "background": [12, 0, 0],
+            "body": [255, 35, 0],
+            "core": [255, 200, 0]
         }
     },
     "gravity": {
@@ -102,13 +102,13 @@ DEFAULTS = {
         "speed": 1.0,                # simulation speed multiplier
         "trail_fade": 4.0,           # how fast trails fade (per second); lower = longer trails
         "star_color": [255, 170, 0],
-        "planet_colors": [[0, 255, 255], [0, 255, 0], [255, 0, 0], [0, 60, 255], [255, 255, 0]],
-        "field_color": [0, 30, 160]  # faint glow of the star's gravity well
+        "planet_colors": [[0, 255, 0], [255, 0, 0], [255, 110, 0], [170, 255, 0], [0, 255, 120]],
+        "field_color": [90, 8, 0]    # faint ember glow of the star's gravity well
     }
 }
 DEFAULTS.update(json.loads(json.dumps(automata.DEFAULTS)))
 DEFAULTS["highlife"] = {
-    "colors": {"born": [0, 255, 255], "alive": [0, 90, 255], "old": [0, 255, 90], "dying": [255, 60, 0], "empty": [0, 0, 0]}
+    "colors": {"born": [255, 255, 0], "alive": [255, 90, 0], "old": [255, 0, 0], "dying": [70, 0, 0], "empty": [0, 0, 0]}
 }
 STATE_FILE = os.path.join(HERE, ".state.json")     # remembers brightness
 GLIDER = [(1, -1), (2, 0), (0, 1), (1, 1), (2, 1)]

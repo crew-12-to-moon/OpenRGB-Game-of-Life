@@ -8,17 +8,17 @@ Works on **Windows and macOS** with any keyboard OpenRGB can control in *Direct*
 | # | Effect | What you see |
 |---|---|---|
 | 1 | `life` | Game of Life. 🟡 New cells spark **gold**, 🟢 living cells glow **green** and 🔵 slowly cool to **blue** as they age, 🔴 dying cells flash **red**. **Every key you press drops a glider** at that key. Reseeds itself when the pattern dies out or freezes. |
-| 2 | `fluid` | A Navier-Stokes fluid ("stable fluids" with vorticity confinement). **Every key press stirs the fluid and injects colour**, which swirls into vortices and drifts around the keyboard. Typing pushes the flow in the direction you type. Vivid lava-and-ocean colours (red, orange, gold, aqua, blue) that stay saturated where they blend. |
-| 3 | `reaction` | Gray-Scott **reaction-diffusion** (Turing patterns). Two chemicals react and spread until the keyboard grows organic patterns like coral, animal spots, dividing cells or zebra stripes, slowly morphing from one kind to the next. **Every key press drops a fresh seed** that grows into the pattern. |
-| 4 | `gravity` | **N-body gravity**. A gold star and coloured planets orbit and pull on each other. Each key glows with the gravitational influence of the bodies near it: a faint blue glow shows the star's gravity well, and each body lights the keys around it, leaving a short trail. **Every key press launches a new planet** from that key into orbit. Planets flung out of the system are replaced. |
-| 5 | `brain` | **Brian's Brain**. Cells are off, on (cyan) or dying (blue); an off cell fires when exactly two neighbours are on. Endless **moving pulses**. A key press fires a pair of cells. |
-| 6 | `wireworld` | **Wireworld**. Electrons (blue head, red tail) race along an amber circuit of wires, splitting at junctions and cancelling head-on. **Press a dark key to lay wire there; press a wire to send an electron.** |
-| 7 | `ant` | **Langton's Ant**. One ant on a large hidden grid, with the keyboard as a window that follows it. Chaos for about 10,000 steps (about a minute), then it suddenly builds a straight **highway**. A key press flips the cell under it. |
-| 8 | `lenia` | **Lenia**, a continuous cellular automaton. **Orbium** creatures glide around the keyboard like living organisms; collisions merge, scatter or kill them. A key press releases a new creature. |
-| 9 | `highlife` | **HighLife** (B36/S23). Like Life, but cells are also born with 6 neighbours, which gives it a **self-replicating** pattern. A key press drops a replicator. Cyan births, blue cells that turn green with age. |
-| 0 | `cyclic` | **Cyclic cellular automaton**. Each cell advances through 12 rainbow colours when a neighbour is one colour ahead. Random noise organises itself into **spirals and travelling waves**. A key press scrambles the cells under it. |
+| 2 | `fluid` | A Navier-Stokes fluid ("stable fluids" with vorticity confinement). **Every key press stirs the fluid and injects colour**, which swirls into vortices and drifts around the keyboard. Typing pushes the flow in the direction you type. Vivid lava-and-jungle colours (red, orange, gold, lime, green, crimson) that stay saturated where they blend. |
+| 3 | `reaction` | Gray-Scott **reaction-diffusion** (Turing patterns). Two chemicals react and spread until the keyboard grows glowing-ember patterns like coral, animal spots, dividing cells or zebra stripes, slowly morphing from one kind to the next. **Every key press drops a fresh seed** that grows into the pattern. |
+| 4 | `gravity` | **N-body gravity**. A gold star and red, orange, green and lime planets orbit and pull on each other. Each key glows with the gravitational influence of the bodies near it: a faint ember glow shows the star's gravity well, and each body lights the keys around it, leaving a short trail. **Every key press launches a new planet** from that key into orbit. Planets flung out of the system are replaced. |
+| 5 | `brain` | **Brian's Brain**. Cells are off, on (amber) or dying (red); an off cell fires when exactly two neighbours are on. Endless **moving pulses**. A key press fires a pair of cells. |
+| 6 | `wireworld` | **Wireworld**. Electrons (lime head, red tail) race along a copper circuit of wires, splitting at junctions and cancelling head-on. **Press a dark key to lay wire there; press a wire to send an electron.** |
+| 7 | `ant` | **Langton's Ant**. One red ant leaving a green trail on a large hidden grid, with the keyboard as a window that follows it. Chaos for about 10,000 steps (about a minute), then it suddenly builds a straight **highway**. A key press flips the cell under it. |
+| 8 | `lenia` | **Lenia**, a continuous cellular automaton. Bioluminescent green **Orbium** creatures glide around the keyboard like living organisms; collisions merge, scatter or kill them. A key press releases a new creature. |
+| 9 | `highlife` | **HighLife** (B36/S23). Like Life, but cells are also born with 6 neighbours, which gives it a **self-replicating** pattern. A key press drops a replicator. Magma colours: yellow births, orange cells that turn red with age. |
+| 0 | `cyclic` | **Cyclic cellular automaton**. Each cell advances through a 12-step colour wheel (red, orange, gold, lime, green) when a neighbour is one step ahead. Random noise organises itself into **spirals and travelling waves**. A key press scrambles the cells under it. |
 | - | `rule30` | **Rule 30** (or any elementary rule). Each new row is computed from the one above and scrolls down the keyboard: a waterfall of **chaotic triangles**, gold when new, fading to red. A key press flips that column. |
-| = | `sandpile` | **Abelian sandpile**. Grains (blue, green, gold = 1, 2, 3) pile onto keys; a key with 4 topples into its neighbours, setting off **cascading avalanches** that flash red. Key presses drop extra grains. |
+| = | `sandpile` | **Abelian sandpile**. Grains (dark green, lime, gold = 1, 2, 3) pile onto keys; a key with 4 topples into its neighbours, setting off **cascading avalanches** that flash red. Key presses drop extra grains. |
 
 - 🔆 **Right Ctrl + Up / Down** changes brightness (remembered).
 - 🔌 Runs in the background at login, **waits for your keyboard** (e.g. until a wireless keyboard is plugged in by cable) and starts OpenRGB for you.
@@ -95,7 +95,7 @@ Edit `config.json` (created from `config.example.json`), then restart.
 | `stale_generations` | `12` | Reseed after this many generations without change |
 | `colors.born / alive / old / dying / empty` | gold / green / blue / red / off | `[r, g, b]` colours |
 | `age_start`, `age_full` | `3`, `14` | Generations over which living cells fade from `alive` to `old` |
-| `fluid.palette` | red, orange, gold, aqua, sky blue, deep blue | Colours injected by key presses, in turn |
+| `fluid.palette` | red, orange, gold, lime, green, crimson | Colours injected by key presses, in turn |
 | `fluid.intensity` | `1.0` | Peak fluid brightness (0–1) |
 | `fluid.saturation` | `0.85` | Keeps blended colours vivid (0 = plain mixing, 1 = fully saturated) |
 | `fluid.speed` | `1.0` | Simulation speed |
@@ -108,19 +108,19 @@ Edit `config.json` (created from `config.example.json`), then restart.
 | `reaction.patterns` | coral, spots, mitosis, stripes | Pattern types, cycled in this order |
 | `reaction.pattern_seconds` | `30` | Time on each pattern before morphing into the next |
 | `reaction.steps_per_second` | `1200` | Reaction speed: higher = patterns grow faster |
-| `reaction.colors.background / body / core` | deep teal / coral / sand | Colour from no chemical to the most |
+| `reaction.colors.background / body / core` | dark ember / orange-red / gold | Colour from no chemical to the most |
 | `reaction.resolution` | `3` | Simulation cells per key in each direction |
 | `gravity.planets` | `4` | Planets always in orbit (lost ones are replaced) |
 | `gravity.max_bodies` | `10` | Most planets at once; more key presses replace the oldest |
 | `gravity.speed` | `1.0` | Simulation speed |
 | `gravity.trail_fade` | `4.0` | How fast trails fade (per second); lower = longer trails |
-| `gravity.star_color`, `planet_colors`, `field_color` | gold; cyan, green, red, blue, yellow; deep blue | Colours of the star, the planets (in turn) and the gravity-well glow |
-| `highlife.colors` | cyan / blue / green / orange | Like `colors`, for HighLife (uses `step_seconds` too) |
+| `gravity.star_color`, `planet_colors`, `field_color` | gold; green, red, orange, lime, mint; dark ember | Colours of the star, the planets (in turn) and the gravity-well glow |
+| `highlife.colors` | yellow / orange / red / dark red | Like `colors`, for HighLife (uses `step_seconds` too) |
 | `brain` | `step_seconds` 0.12, `colors.on / dying` | Brian's Brain speed and colours |
 | `wireworld` | `step_seconds` 0.1, `colors.wire / head / tail` | Wireworld speed and colours |
 | `ant` | `steps_per_second` 150, `reset_steps` 40000, `colors.cell / ant` | Ant speed, when to start over, colours |
 | `lenia` | `creatures` 3, `steps_per_second` 20, `colors` (4 stops) | Creatures at start, speed, colour scale from empty to dense |
-| `cyclic` | `states` 12, `steps_per_second` 8 | Number of colours in the cycle, speed |
+| `cyclic` | `states` 12, `steps_per_second` 8, `colors` (wheel) | Number of states in the cycle, speed, colour wheel it loops through |
 | `rule30` | `rule` 30, `step_seconds` 0.15, `colors.new / old` | Any rule 0–255 (try 90, 110, 150), speed, colours |
 | `sandpile` | `grains_per_second` 4, `key_grains` 3, `step_seconds` 0.05, `colors.1 / 2 / 3 / topple` | Drop rate, grains per key press, avalanche speed, colours |
 | `host`, `port` | `127.0.0.1`, `6742` | OpenRGB SDK server |

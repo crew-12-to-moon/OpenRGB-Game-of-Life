@@ -12,25 +12,26 @@ import numpy as np
 DEFAULTS = {
     "brain": {
         "step_seconds": 0.12,
-        "colors": {"on": [0, 255, 255], "dying": [0, 40, 255]}
+        "colors": {"on": [255, 150, 0], "dying": [140, 0, 0]}          # amber sparks, red embers
     },
     "wireworld": {
         "step_seconds": 0.1,
-        "colors": {"wire": [90, 45, 0], "head": [0, 200, 255], "tail": [255, 20, 0]}
+        "colors": {"wire": [70, 30, 0], "head": [150, 255, 0], "tail": [255, 0, 0]}   # copper, lime, red
     },
     "ant": {
         "steps_per_second": 150,     # ant moves; a highway usually appears after ~10,000 steps
         "reset_steps": 40000,        # start over with a clean grid after this many steps
-        "colors": {"cell": [255, 80, 0], "ant": [0, 255, 255]}
+        "colors": {"cell": [0, 255, 40], "ant": [255, 0, 0]}          # green trail, red ant
     },
     "lenia": {
         "creatures": 3,              # Orbium creatures at the start (and after a reset)
         "steps_per_second": 20,
-        "colors": [[0, 0, 0], [0, 20, 160], [0, 200, 255], [255, 210, 0]]   # low -> high density
+        "colors": [[0, 0, 0], [0, 70, 5], [0, 255, 60], [230, 255, 0]]    # low -> high: bioluminescent green
     },
     "cyclic": {
-        "states": 12,                # number of colours in the cycle
-        "steps_per_second": 8
+        "states": 12,                # number of states in the cycle
+        "steps_per_second": 8,
+        "colors": [[255, 0, 0], [255, 100, 0], [255, 220, 0], [100, 255, 0], [0, 255, 60]]   # colour wheel, loops
     },
     "rule30": {
         "rule": 30,                  # any elementary CA rule 0..255 (try 90, 110, 150)
@@ -41,7 +42,7 @@ DEFAULTS = {
         "grains_per_second": 4,      # grains dropped at random places
         "key_grains": 3,             # grains a key press drops on that key
         "step_seconds": 0.05,        # one toppling wave per step, so avalanches are visible
-        "colors": {"1": [0, 20, 120], "2": [0, 200, 60], "3": [255, 170, 0], "topple": [255, 0, 0]}
+        "colors": {"1": [0, 80, 0], "2": [140, 255, 0], "3": [255, 190, 0], "topple": [255, 0, 0]}
     },
 }
 
@@ -372,16 +373,17 @@ class Cyclic(CellEffect):
         self.s[np.ix_(ys, xs)] = np.random.randint(0, self.N, (len(ys), len(xs)))
 
     def image(self):
-        # average the cells under each key as angles on the colour wheel (keeps colours pure)
+        # average the cells under each key as angles on the colour wheel (keeps colours clean)
         c = self.cos[self.s].reshape(self.H, self.S, self.W, self.S).mean(axis=(1, 3))
         s = self.sin[self.s].reshape(self.H, self.S, self.W, self.S).mean(axis=(1, 3))
-        hue = (np.arctan2(s, c) / (2 * np.pi)) % 1.0
-        sat_level = np.clip(np.hypot(c, s) * 1.3, 0, 1)
-        h6 = hue * 6
-        rgb = np.stack([np.clip(np.abs(h6 - 3) - 1, 0, 1),
-                        np.clip(2 - np.abs(h6 - 2), 0, 1),
-                        np.clip(2 - np.abs(h6 - 4), 0, 1)], axis=-1)
-        return rgb * sat_level[..., None] * 255
+        pos = (np.arctan2(s, c) / (2 * np.pi)) % 1.0        # 0..1 around the colour wheel
+        level = np.clip(np.hypot(c, s) * 1.3, 0, 1)
+        stops = np.asarray(self.p["colors"], float)
+        t = pos * len(stops)
+        i = t.astype(int) % len(stops)
+        f = (t - np.floor(t))[..., None]
+        rgb = stops[i] * (1 - f) + stops[(i + 1) % len(stops)] * f
+        return rgb * level[..., None]
 
 
 class Rule30(CellEffect):
