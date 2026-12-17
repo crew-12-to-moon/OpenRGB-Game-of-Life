@@ -74,7 +74,7 @@ Edit `config.json` (created from `config.example.json`), then restart.
 | `device` | `""` | Part of the keyboard name; empty = first keyboard |
 | `launch_openrgb` | `true` | Start OpenRGB (minimized, SDK server on) if it is not running |
 | `openrgb_path` | `""` | Path to OpenRGB if it is not in the default place |
-| `step_seconds` | `0.35` | Time per generation |
+| `step_seconds` | `0.8` | Time per generation (lower = faster, e.g. 0.35) |
 | `seed_density` | `0.33` | Share of keys alive after a reseed |
 | `stale_generations` | `12` | Reseed after this many generations without change |
 | `colors.born / alive / old / dying / empty` | gold / green / blue / red / off | `[r, g, b]` colours |

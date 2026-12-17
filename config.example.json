@@ -4,7 +4,7 @@
   "port": 6742,
   "launch_openrgb": true,
   "openrgb_path": "",
-  "step_seconds": 0.35,
+  "step_seconds": 0.8,
   "seed_density": 0.33,
   "stale_generations": 12,
   "fps": 40,

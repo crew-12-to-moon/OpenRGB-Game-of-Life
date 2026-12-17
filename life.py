@@ -33,7 +33,7 @@ DEFAULTS = {
     "port": 6742,
     "launch_openrgb": True,          # start OpenRGB (minimized, with SDK server) if it is not running
     "openrgb_path": "",              # empty = default install location for this OS
-    "step_seconds": 0.35,            # time per generation
+    "step_seconds": 0.8,            # time per generation
     "seed_density": 0.33,
     "stale_generations": 12,         # reseed when the pattern freezes or loops for this long
     "fps": 40,
