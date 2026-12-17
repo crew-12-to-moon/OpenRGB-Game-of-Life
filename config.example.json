@@ -20,8 +20,9 @@
   "age_start": 3,
   "age_full": 14,
   "fluid": {
-    "palette": [[200, 75, 45], [190, 140, 40], [110, 150, 80], [40, 130, 125], [70, 90, 160], [180, 90, 110]],
-    "intensity": 0.8,
+    "palette": [[255, 0, 0], [255, 70, 0], [255, 190, 0], [0, 255, 170], [0, 150, 255], [0, 30, 255]],
+    "intensity": 1.0,
+    "saturation": 0.85,
     "resolution": 4,
     "speed": 1.0,
     "splat_force": 8.0,
@@ -33,13 +34,22 @@
   },
   "reaction": {
     "patterns": ["coral", "spots", "mitosis", "stripes"],
-    "pattern_seconds": 90,
-    "steps_per_second": 400,
+    "pattern_seconds": 30,
+    "steps_per_second": 1200,
     "resolution": 3,
     "colors": {
       "background": [0, 25, 35],
       "body": [200, 70, 40],
       "core": [230, 160, 80]
     }
+  },
+  "gravity": {
+    "planets": 4,
+    "max_bodies": 10,
+    "speed": 1.0,
+    "trail_fade": 4.0,
+    "star_color": [255, 170, 0],
+    "planet_colors": [[0, 255, 255], [0, 255, 0], [255, 0, 0], [0, 60, 255], [255, 255, 0]],
+    "field_color": [0, 30, 160]
   }
 }

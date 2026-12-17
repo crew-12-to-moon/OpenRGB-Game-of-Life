@@ -5,10 +5,12 @@ Effects (hold Right Ctrl and press Left / Right to switch; the choice is remembe
 - life:  Conway's Game of Life. Each key press drops a glider at that key. New cells spark gold,
          living cells glow green and slowly cool to blue with age, dying cells flash red.
 - fluid: a small Navier-Stokes ("stable fluids") simulation. Each key press stirs the fluid
-         and injects colour (soft, matte tones), which swirls into vortices and drifts around.
+         and injects vivid colour, which swirls into vortices and drifts around.
 - reaction: Gray-Scott reaction-diffusion. Two chemicals react and spread into Turing patterns
          (coral, spots, dividing cells, stripes) that slowly morph from one kind to the next.
          Each key press drops a fresh seed that grows into the pattern.
+- gravity: N-body gravity. A star and planets pull on each other; keys glow with the gravitational
+         influence of the bodies near them. Each key press launches a new planet into orbit.
 
 - Reads the keyboard's key grid (matrix map) from OpenRGB, so it adapts to any layout.
 - All colours and speeds are configurable in config.json.
@@ -42,7 +44,7 @@ DEFAULTS = {
     "port": 6742,
     "launch_openrgb": True,          # start OpenRGB (minimized, with SDK server) if it is not running
     "openrgb_path": "",              # empty = default install location for this OS
-    "effect": "life",                # effect at first start: "life", "fluid" or "reaction" (Right Ctrl + Left/Right switches)
+    "effect": "life",                # effect at first start: "life", "fluid", "reaction" or "gravity" (Right Ctrl + Left/Right switches)
     "step_seconds": 0.8,            # Game of Life: time per generation
     "seed_density": 0.33,
     "stale_generations": 12,         # reseed when the pattern freezes or loops for this long
@@ -58,15 +60,16 @@ DEFAULTS = {
     "age_start": 3,                  # generations before a cell starts turning to the "old" colour
     "age_full": 14,                  # generations until it is fully the "old" colour
     "fluid": {
-        "palette": [                 # colours injected in turn (muted, matte tones)
-            [200, 75, 45],           # terracotta
-            [190, 140, 40],          # ochre
-            [110, 150, 80],          # sage
-            [40, 130, 125],          # teal
-            [70, 90, 160],           # slate blue
-            [180, 90, 110]           # dusty rose
+        "palette": [                 # colours injected in turn: vivid "lava and ocean" tones
+            [255, 0, 0],             # red
+            [255, 70, 0],            # orange
+            [255, 190, 0],           # gold
+            [0, 255, 170],           # aqua
+            [0, 150, 255],           # sky blue
+            [0, 30, 255]             # deep blue
         ],
-        "intensity": 0.8,            # peak brightness of the fluid (0..1); lower = softer, more matte
+        "intensity": 1.0,            # peak brightness of the fluid (0..1)
+        "saturation": 0.85,          # keeps blended colours vivid (0 = plain mixing, 1 = fully saturated)
         "resolution": 4,             # simulation cells per key, in each direction
         "speed": 1.0,                # simulation speed multiplier
         "splat_force": 8.0,          # how hard a key press stirs the fluid (keys per second)
@@ -78,14 +81,23 @@ DEFAULTS = {
     },
     "reaction": {
         "patterns": ["coral", "spots", "mitosis", "stripes"],   # cycled in this order
-        "pattern_seconds": 90,       # time on each pattern before morphing into the next
-        "steps_per_second": 400,     # reaction speed: higher = patterns grow faster
+        "pattern_seconds": 30,       # time on each pattern before morphing into the next
+        "steps_per_second": 1200,    # reaction speed: higher = patterns grow faster
         "resolution": 3,             # simulation cells per key, in each direction
         "colors": {                  # chemical concentration: none -> some -> most
             "background": [0, 25, 35],
             "body": [200, 70, 40],
             "core": [230, 160, 80]
         }
+    },
+    "gravity": {
+        "planets": 4,                # planets always in orbit (lost ones are replaced)
+        "max_bodies": 10,            # most planets at once; key presses beyond this replace the oldest
+        "speed": 1.0,                # simulation speed multiplier
+        "trail_fade": 4.0,           # how fast trails fade (per second); lower = longer trails
+        "star_color": [255, 170, 0],
+        "planet_colors": [[0, 255, 255], [0, 255, 0], [255, 0, 0], [0, 60, 255], [255, 255, 0]],
+        "field_color": [0, 30, 160]  # faint glow of the star's gravity well
     }
 }
 STATE_FILE = os.path.join(HERE, ".state.json")     # remembers brightness
@@ -142,9 +154,11 @@ def load_config(path):
         fluid = user.pop("fluid", {})
         reaction = user.pop("reaction", {})
         reaction_colors = reaction.pop("colors", {})
+        gravity = user.pop("gravity", {})
         cfg.update(user)
         cfg["colors"].update(colors)
         cfg["fluid"].update(fluid)
+        cfg["gravity"].update(gravity)
         cfg["reaction"].update(reaction)
         cfg["reaction"]["colors"].update(reaction_colors)
     return cfg
@@ -462,11 +476,13 @@ class Fluid:
         self.step(dt * self.p["speed"])
         S, g = self.S, self.g
         keys = self.dye.reshape(g.rows, S, g.cols, S, 3).mean(axis=(1, 3))   # average per key
-        # Matte look: keep each key's hue, but roll its brightness off softly instead of letting
-        # channels clip, so overlapping colours blend into soft tones rather than glaring white.
+        # Keep each key's hue, push it towards full saturation (so blended colours stay vivid
+        # instead of turning muddy or white), and roll its brightness off smoothly.
         peak = keys.max(axis=2, keepdims=True)
         hue = keys / np.maximum(peak, 1e-6)
-        level = (1.0 - np.exp(-2.5 * peak)) * self.p["intensity"]
+        low = hue.min(axis=2, keepdims=True) * self.p["saturation"]
+        hue = (hue - low) / (1.0 - low)
+        level = (1.0 - np.exp(-3.0 * peak)) * self.p["intensity"]
         keys = hue * level * 255
         px = np.zeros((g.n, 3))
         px[self.idx] = keys[self.rows, self.cols]
@@ -518,10 +534,12 @@ class Reaction:
         S = self.S
         self.seed(col * S + (S - 1) / 2, row * S + (S - 1) / 2, S * 0.9)
 
-    def lap(self, a):
+    @staticmethod
+    def lap(a):
         r = np.roll
-        edges = r(a, 1, 0) + r(a, -1, 0) + r(a, 1, 1) + r(a, -1, 1)
-        corners = r(r(a, 1, 0), 1, 1) + r(r(a, 1, 0), -1, 1) + r(r(a, -1, 0), 1, 1) + r(r(a, -1, 0), -1, 1)
+        ud = r(a, 1, 0) + r(a, -1, 0)                       # up + down
+        edges = ud + r(a, 1, 1) + r(a, -1, 1)
+        corners = r(ud, 1, 1) + r(ud, -1, 1)
         return 0.2 * edges + 0.05 * corners - a
 
     def render(self, dt):
@@ -531,12 +549,12 @@ class Reaction:
             self.clock = 0.0
             self.current = (self.current + 1) % len(self.order)
         tf, tk = self.PATTERNS[self.order[self.current]]
-        ease = min(1.0, dt / 8.0)
+        ease = min(1.0, dt / 3.0)
         self.f += (tf - self.f) * ease
         self.k += (tk - self.k) * ease
         # react and diffuse
         self.pending_steps += dt * self.p["steps_per_second"]
-        n = min(int(self.pending_steps), 60)
+        n = min(int(self.pending_steps), 80)
         self.pending_steps -= int(self.pending_steps)
         U, V, f, k = self.U, self.V, self.f, self.k
         for _ in range(n):
@@ -555,7 +573,134 @@ class Reaction:
         return px.tolist()
 
 
-EFFECTS = {"life": Life, "fluid": Fluid, "reaction": Reaction}
+class Gravity:
+    """N-body gravity: a star with planets that pull on each other (velocity Verlet integration).
+
+    Each key glows with the gravitational influence of the bodies near it: a faint blue field
+    shows the star's gravity well, and each body lights the keys around it, leaving a short trail.
+    A key press launches a new planet from that key into orbit. Planets that are flung out of the
+    system are replaced, so there is always something orbiting.
+    """
+
+    G = 0.08            # gravitational constant (simulation units)
+    SOFT = 0.06         # softening length: avoids infinite forces at close passes
+
+    def __init__(self, cfg, grid):
+        self.g, self.p = grid, cfg["gravity"]
+        self.planet_colors = [np.array(c, float) for c in self.p["planet_colors"]] or [np.full(3, 255.0)]
+        self.star_color = np.array(self.p["star_color"], float)
+        self.field_color = np.array(self.p["field_color"], float)
+        self.next_colour = 0
+        # bodies: position, velocity, mass, colour, glow radius (keys), is_star
+        self.pos = np.zeros((1, 2))
+        self.vel = np.zeros((1, 2))
+        self.mass = np.array([1.0])
+        self.col = [self.star_color]
+        self.radius = [1.1]
+        self.star = [True]
+        for _ in range(int(self.p["planets"])):
+            a = random.uniform(0, 2 * math.pi)
+            r = random.uniform(0.4, 0.95)
+            self.add_planet(r * math.cos(a), r * math.sin(a), ecc=random.uniform(0.9, 1.1))
+        # key centres in key units
+        cells = list(grid.led_at.items())
+        self.kx = np.array([c for (c, r), i in cells], float)
+        self.ky = np.array([r for (c, r), i in cells], float)
+        self.idx = np.array([i for (c, r), i in cells], int)
+        self.hx, self.hy = (grid.cols - 1) / 2, (grid.rows - 1) / 2
+        self.trail = np.zeros((len(cells), 3))
+
+    # simulation space is a square about [-1, 1]; it is stretched to fill the keyboard
+    def to_keys(self, x, y):
+        return self.hx + x * self.hx / 0.9, self.hy + y * self.hy / 0.9
+
+    def to_sim(self, kx, ky):
+        return (kx - self.hx) * 0.9 / max(self.hx, 1e-6), (ky - self.hy) * 0.9 / max(self.hy, 1e-6)
+
+    def add_planet(self, x, y, ecc=1.0):
+        """Add a planet at (x, y) moving at roughly circular-orbit speed around the star."""
+        star = self.pos[0]
+        dx, dy = x - star[0], y - star[1]
+        r = math.hypot(dx, dy)
+        if r < 0.2:                                   # too close to the star: start just outside
+            a = random.uniform(0, 2 * math.pi) if r < 1e-6 else math.atan2(dy, dx)
+            dx, dy, r = 0.2 * math.cos(a), 0.2 * math.sin(a), 0.2
+            x, y = star[0] + dx, star[1] + dy
+        v = math.sqrt(self.G * self.mass[0] / r) * ecc
+        sense = random.choice((1, -1))
+        vx, vy = -dy / r * v * sense, dx / r * v * sense
+        planets = [i for i, s in enumerate(self.star) if not s]
+        if len(planets) >= int(self.p["max_bodies"]):  # full: drop the oldest planet
+            self.remove(planets[0])
+        self.pos = np.vstack([self.pos, [x, y]])
+        self.vel = np.vstack([self.vel, [vx + self.vel[0][0], vy + self.vel[0][1]]])
+        self.mass = np.append(self.mass, random.uniform(0.005, 0.02))
+        self.col.append(self.planet_colors[self.next_colour % len(self.planet_colors)])
+        self.next_colour += 1
+        self.radius.append(0.75)
+        self.star.append(False)
+
+    def remove(self, i):
+        self.pos = np.delete(self.pos, i, 0)
+        self.vel = np.delete(self.vel, i, 0)
+        self.mass = np.delete(self.mass, i)
+        for lst in (self.col, self.radius, self.star):
+            del lst[i]
+
+    def on_key(self, col, row):
+        x, y = self.to_sim(col, row)
+        self.add_planet(x, y, ecc=random.uniform(0.85, 1.15))
+
+    def accel(self, pos):
+        d = pos[None, :, :] - pos[:, None, :]           # d[i, j] = pos[j] - pos[i]
+        r2 = (d * d).sum(axis=2) + self.SOFT ** 2
+        inv = self.G * self.mass[None, :] / (r2 * np.sqrt(r2))
+        np.fill_diagonal(inv, 0.0)
+        return (d * inv[..., None]).sum(axis=1)
+
+    def step(self, dt):
+        sub = 8
+        h = dt / sub
+        acc = self.accel(self.pos)
+        for _ in range(sub):                           # velocity Verlet (leapfrog)
+            self.vel += 0.5 * h * acc
+            self.pos += h * self.vel
+            acc = self.accel(self.pos)
+            self.vel += 0.5 * h * acc
+        # keep the system centred on its centre of mass
+        m = self.mass[:, None]
+        self.pos -= (self.pos * m).sum(axis=0) / m.sum()
+        self.vel -= (self.vel * m).sum(axis=0) / m.sum()
+        # replace planets flung out of the system
+        far = [i for i in range(len(self.mass)) if not self.star[i] and np.hypot(*self.pos[i]) > 2.0]
+        for i in reversed(far):
+            self.remove(i)
+        while sum(1 for s in self.star if not s) < int(self.p["planets"]):
+            a = random.uniform(0, 2 * math.pi)
+            r = random.uniform(0.5, 0.95)
+            self.add_planet(r * math.cos(a), r * math.sin(a))
+
+    def render(self, dt):
+        self.step(dt * self.p["speed"])
+        bx, by = self.to_keys(self.pos[:, 0], self.pos[:, 1])
+        dx = self.kx[:, None] - bx[None, :]
+        dy = self.ky[:, None] - by[None, :]
+        d2 = dx * dx + dy * dy                           # key-to-body distance squared, in keys
+        # gravity well of all bodies (potential), shown as a faint field
+        phi = (self.mass[None, :] / np.sqrt(d2 + 2.0)).sum(axis=1)
+        field = np.clip(phi * 1.3 - 0.15, 0.0, 1.0)[:, None] ** 2 * self.field_color
+        # each body lights the keys around it
+        rad = np.array(self.radius)[None, :] ** 2
+        glow = (rad / (d2 + rad)) ** 2
+        bodies = glow @ np.array(self.col)
+        now = np.clip(field + bodies, 0.0, 255.0)
+        self.trail = np.maximum(self.trail * math.exp(-self.p["trail_fade"] * dt), now)
+        px = np.zeros((self.g.n, 3))
+        px[self.idx] = self.trail
+        return px.tolist()
+
+
+EFFECTS = {"life": Life, "fluid": Fluid, "reaction": Reaction, "gravity": Gravity}
 ORDER = list(EFFECTS)
 
 
@@ -707,7 +852,7 @@ class App:
 
 
 def main():
-    p = argparse.ArgumentParser(description="Reactive lighting effects (Game of Life, fluid, reaction-diffusion) on an OpenRGB keyboard.")
+    p = argparse.ArgumentParser(description="Reactive lighting effects (Game of Life, fluid, reaction-diffusion, gravity) on an OpenRGB keyboard.")
     p.add_argument("--config", default=os.path.join(HERE, "config.json"), help="path to config.json")
     p.add_argument("--list", action="store_true", help="list OpenRGB devices and exit")
     p.add_argument("--effect", choices=ORDER, help="start with this effect")
