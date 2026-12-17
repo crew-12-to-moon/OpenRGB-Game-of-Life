@@ -1,0 +1,109 @@
+# OpenRGB Game of Life
+
+Conway's **Game of Life** running live on your per-key RGB keyboard, through [OpenRGB](https://openrgb.org).
+Works on **Windows and macOS** with any keyboard OpenRGB can control in *Direct* mode.
+
+- 🟡 New cells spark **gold**, 🟢 living cells glow **green** and 🔵 slowly cool to **blue** as they age, 🔴 dying cells flash **red**.
+- ⌨️ **Every key you press drops a glider** at that key.
+- 🔁 Reseeds itself when the pattern dies out or freezes.
+- 🔆 **Right Ctrl + Up / Down** changes brightness (remembered).
+- 🔌 Runs in the background at login, **waits for your keyboard** (e.g. until a wireless keyboard is plugged in by cable) and starts OpenRGB for you.
+- 🧭 Reads your keyboard's layout from OpenRGB, so the board fits any size: 60%, 75%, TKL, full size.
+
+> Key presses are only used to place gliders and change brightness. Nothing is logged, stored or sent anywhere.
+
+## Requirements
+
+| | |
+|---|---|
+| OpenRGB | 0.9 or newer (1.x recommended). Your keyboard must appear in OpenRGB with a **Direct** mode. |
+| Python | 3.8 or newer |
+| OS | Windows 10/11, macOS 12+. Linux should work but has no installer yet. |
+
+**Is my keyboard supported?** Open OpenRGB. If your keyboard is listed and you can change individual key colours in *Direct* mode, it works.
+Many wireless keyboards only expose RGB control **when connected by USB cable**.
+
+## Install
+
+### Windows
+```powershell
+winget install OpenRGB.OpenRGB
+winget install Python.Python.3.12          # skip if you already have Python 3.8+
+git clone https://github.com/crew-12-to-moon/OpenRGB-Game-of-Life.git
+cd OpenRGB-Game-of-Life
+powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1 -Device "Your Keyboard Name"
+```
+`-Device` is part of the name OpenRGB shows for your keyboard. Leave it out to use the first keyboard found.
+The installer creates a virtual environment, writes `config.json`, adds a shortcut to your **Startup** folder and starts the effect.
+
+| Task | Command |
+|---|---|
+| Start / restart | `scripts\windows\start.ps1` |
+| Stop | `scripts\windows\stop.ps1` |
+| Remove autostart | `scripts\windows\uninstall.ps1` |
+
+### macOS
+```bash
+# install OpenRGB from https://openrgb.org into /Applications, then:
+git clone https://github.com/crew-12-to-moon/OpenRGB-Game-of-Life.git
+cd OpenRGB-Game-of-Life
+./scripts/macos/install.sh --device "Your Keyboard Name"
+```
+Then allow the program to see key presses: **System Settings → Privacy & Security → Input Monitoring**, add and enable the Python shown by the installer, and run `./scripts/macos/start.sh`.
+(If it still does not react to keys, also add the same Python under **Accessibility**.)
+
+| Task | Command |
+|---|---|
+| Start / restart | `./scripts/macos/start.sh` |
+| Stop | `./scripts/macos/stop.sh` |
+| Remove autostart | `./scripts/macos/uninstall.sh` |
+
+### Manual run (any OS)
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements.txt     # Windows: .venv\Scripts\pip
+.venv/bin/python life.py --list      # show the devices OpenRGB sees
+.venv/bin/python life.py             # run in the foreground (Ctrl+C to stop)
+```
+
+## Configure
+
+Edit `config.json` (created from `config.example.json`), then restart.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `device` | `""` | Part of the keyboard name; empty = first keyboard |
+| `launch_openrgb` | `true` | Start OpenRGB (minimized, SDK server on) if it is not running |
+| `openrgb_path` | `""` | Path to OpenRGB if it is not in the default place |
+| `step_seconds` | `0.35` | Time per generation |
+| `seed_density` | `0.33` | Share of keys alive after a reseed |
+| `stale_generations` | `12` | Reseed after this many generations without change |
+| `colors.born / alive / old / dying / empty` | gold / green / blue / red / off | `[r, g, b]` colours |
+| `age_start`, `age_full` | `3`, `14` | Generations over which living cells fade from `alive` to `old` |
+| `host`, `port` | `127.0.0.1`, `6742` | OpenRGB SDK server |
+
+Tip: LEDs show pure channels best. Colours built from full red/green/blue values (like `[255, 255, 0]`) look much cleaner than in-between mixes.
+
+## How it works
+
+`life.py` connects to the OpenRGB SDK server, finds your keyboard and reads its **matrix map**, the grid of which LED sits under which key.
+Life runs on that grid with wrapping edges. Every frame is sent in *Direct* mode, about 40 times per second.
+Key presses are matched to LEDs by name, so the glider lands under the key you pressed.
+Every 5 seconds it checks that the keyboard is still there. If it disappears (unplugged, switched to wireless), the program waits until it comes back.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Nothing happens | Check `life.log` in the folder. Make sure OpenRGB shows the keyboard, and that the keyboard is connected by cable if it is wireless. |
+| "waiting for keyboard" forever | Run `life.py --list` and put part of the exact name into `device` in `config.json`. Close the manufacturer's own RGB software. |
+| Keyboard flickers or fights | Another program (vendor software, an OpenRGB effect or profile) is also controlling it. Close it, or turn off its effect. |
+| Gliders land on the wrong keys | Your layout's key names differ (e.g. ISO, non-US). Lighting still works; open an issue with your `--list` output. |
+| macOS: no reaction to keys | Grant Input Monitoring (and Accessibility) to the Python from the installer message, then restart. |
+
+## Keyboard guides
+
+- [Kreo Swarm 75](docs/INSTALL-kreo-swarm-75.md)
+
+## License
+
+MIT

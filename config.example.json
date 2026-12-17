@@ -1,0 +1,21 @@
+{
+  "device": "",
+  "host": "127.0.0.1",
+  "port": 6742,
+  "launch_openrgb": true,
+  "openrgb_path": "",
+  "step_seconds": 0.35,
+  "seed_density": 0.33,
+  "stale_generations": 12,
+  "fps": 40,
+  "brightness": 1.0,
+  "colors": {
+    "born": [255, 255, 0],
+    "alive": [0, 255, 0],
+    "old": [0, 90, 255],
+    "dying": [255, 0, 0],
+    "empty": [0, 0, 0]
+  },
+  "age_start": 3,
+  "age_full": 14
+}

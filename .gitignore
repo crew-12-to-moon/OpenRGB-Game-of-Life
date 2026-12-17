@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+config.json
+.state.json
+life.log
+life.log.old
