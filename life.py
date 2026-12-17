@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""OpenRGB Game of Life: Conway's Game of Life on any per-key RGB keyboard that OpenRGB supports.
+"""OpenRGB Game of Life: reactive lighting effects for any per-key RGB keyboard that OpenRGB supports.
+
+Effects (hold Right Ctrl and press Left / Right to switch; the choice is remembered):
+- life:  Conway's Game of Life. Each key press drops a glider at that key. New cells spark gold,
+         living cells glow green and slowly cool to blue with age, dying cells flash red.
+- fluid: a small Navier-Stokes ("stable fluids") simulation. Each key press stirs the fluid
+         and injects colour, which swirls into vortices and drifts around the keyboard.
 
 - Reads the keyboard's key grid (matrix map) from OpenRGB, so it adapts to any layout.
-- Each key press drops a glider at that key.
-- New cells spark gold, living cells glow green and slowly cool to blue with age,
-  dying cells flash red. All colours are configurable in config.json.
+- All colours and speeds are configurable in config.json.
 - Hold Right Ctrl and press Up / Down to change brightness (remembered between runs).
 - Runs as a background service: waits until OpenRGB and the keyboard are available
   (for example, until a wireless keyboard is plugged in by cable), and starts OpenRGB
   itself if needed. If the keyboard disappears, it waits for it to come back.
 
-Key presses are only used to place gliders and change brightness. Nothing is logged or stored.
+Key presses are only used to drive the effects and the hotkeys. Nothing is logged or stored.
 """
 import argparse
 import json
+import math
 import os
 import platform
 import random
@@ -22,6 +27,7 @@ import subprocess
 import sys
 import time
 
+import numpy as np
 from openrgb import OpenRGBClient
 from openrgb.utils import DeviceType, RGBColor, ZoneType
 from pynput import keyboard
@@ -33,7 +39,8 @@ DEFAULTS = {
     "port": 6742,
     "launch_openrgb": True,          # start OpenRGB (minimized, with SDK server) if it is not running
     "openrgb_path": "",              # empty = default install location for this OS
-    "step_seconds": 0.8,            # time per generation
+    "effect": "life",                # effect at first start: "life" or "fluid" (Right Ctrl + Left/Right switches)
+    "step_seconds": 0.8,            # Game of Life: time per generation
     "seed_density": 0.33,
     "stale_generations": 12,         # reseed when the pattern freezes or loops for this long
     "fps": 40,
@@ -46,7 +53,18 @@ DEFAULTS = {
         "empty": [0, 0, 0]
     },
     "age_start": 3,                  # generations before a cell starts turning to the "old" colour
-    "age_full": 14                   # generations until it is fully the "old" colour
+    "age_full": 14,                  # generations until it is fully the "old" colour
+    "fluid": {
+        "palette": [[255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 90, 255]],   # colours injected in turn
+        "resolution": 4,             # simulation cells per key, in each direction
+        "speed": 1.0,                # simulation speed multiplier
+        "splat_force": 8.0,          # how hard a key press stirs the fluid (keys per second)
+        "splat_radius": 1.6,         # size of a key press disturbance, in keys
+        "vorticity": 4.0,            # vortex strength (0 = smooth, higher = more swirls)
+        "colour_fade": 0.45,         # how fast colour fades (per second)
+        "motion_fade": 0.35,         # how fast motion dies down (per second)
+        "ambient": 0.35              # gentle background stirring when idle (0 = off)
+    }
 }
 STATE_FILE = os.path.join(HERE, ".state.json")     # remembers brightness
 GLIDER = [(1, -1), (2, 0), (0, 1), (1, 1), (2, 1)]
@@ -99,9 +117,29 @@ def load_config(path):
         with open(path, encoding="utf-8-sig") as f:   # tolerate a BOM (Windows PowerShell)
             user = json.load(f)
         colors = user.pop("colors", {})
+        fluid = user.pop("fluid", {})
         cfg.update(user)
         cfg["colors"].update(colors)
+        cfg["fluid"].update(fluid)
     return cfg
+
+
+def load_state():
+    try:
+        with open(STATE_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_state(**kw):
+    state = load_state()
+    state.update(kw)
+    try:
+        with open(STATE_FILE, "w") as f:
+            json.dump(state, f)
+    except OSError:
+        pass
 
 
 LOG_FILE = os.path.join(HERE, "life.log")
@@ -219,6 +257,8 @@ class Life:
                 self.age[c][r] = 1
         self.stale = 0
 
+    on_key = drop_glider
+
     def step(self):
         W, H, g = self.g.cols, self.g.rows, self.cells
         new = [[False] * H for _ in range(W)]
@@ -266,18 +306,160 @@ class Life:
         return px
 
 
+class Fluid:
+    """Stable-fluids simulation (Stam 1999) with vorticity confinement, on a grid finer than the keys.
+
+    The domain wraps around at the edges, so colour that leaves one side comes back on the other.
+    Each key shows the average colour of the simulation cells under it.
+    """
+
+    def __init__(self, cfg, grid):
+        self.g, self.p = grid, cfg["fluid"]
+        S = self.S = max(1, int(self.p["resolution"]))
+        self.W, self.H = grid.cols * S, grid.rows * S
+        self.u = np.zeros((self.H, self.W))          # velocity, simulation cells per second
+        self.v = np.zeros((self.H, self.W))
+        self.pressure = np.zeros((self.H, self.W))
+        self.dye = np.zeros((self.H, self.W, 3))     # colour, 0..1 per channel
+        self.Y, self.X = np.mgrid[0:self.H, 0:self.W].astype(float)
+        self.palette = [np.array(c, float) / 255 for c in self.p["palette"]] or [np.ones(3)]
+        self.next_colour = 0
+        self.last_key = None                          # (col, row, time) of the previous key press
+        self.t = random.uniform(0, 100)
+        cells = list(grid.led_at.items())
+        self.cols = np.array([c for (c, r), i in cells], int)
+        self.rows = np.array([r for (c, r), i in cells], int)
+        self.idx = np.array([i for (c, r), i in cells], int)
+
+    # -- field operations (periodic boundaries) --
+    @staticmethod
+    def ddx(f):
+        return 0.5 * (np.roll(f, -1, 1) - np.roll(f, 1, 1))
+
+    @staticmethod
+    def ddy(f):
+        return 0.5 * (np.roll(f, -1, 0) - np.roll(f, 1, 0))
+
+    def sample(self, f, x, y):
+        """Bilinear sample of f at (x, y), wrapping around the edges."""
+        x0, y0 = np.floor(x), np.floor(y)
+        fx, fy = x - x0, y - y0
+        i0 = x0.astype(int) % self.W
+        j0 = y0.astype(int) % self.H
+        i1, j1 = (i0 + 1) % self.W, (j0 + 1) % self.H
+        if f.ndim == 3:
+            fx, fy = fx[..., None], fy[..., None]
+        return ((f[j0, i0] * (1 - fx) + f[j0, i1] * fx) * (1 - fy) +
+                (f[j1, i0] * (1 - fx) + f[j1, i1] * fx) * fy)
+
+    def project(self):
+        """Make the velocity field divergence-free (incompressible), which is what creates swirls."""
+        div = self.ddx(self.u) + self.ddy(self.v)
+        p = self.pressure
+        for _ in range(20):
+            p = (np.roll(p, 1, 0) + np.roll(p, -1, 0) + np.roll(p, 1, 1) + np.roll(p, -1, 1) - div) * 0.25
+        self.pressure = p
+        self.u -= self.ddx(p)
+        self.v -= self.ddy(p)
+
+    def splat(self, x, y, fx, fy, colour, sigma, amount):
+        dx = (self.X - x + self.W / 2) % self.W - self.W / 2
+        dy = (self.Y - y + self.H / 2) % self.H - self.H / 2
+        g = np.exp(-(dx * dx + dy * dy) / (2 * sigma * sigma))
+        self.u += fx * g
+        self.v += fy * g
+        self.dye += (amount * g)[..., None] * colour
+
+    def palette_at(self, t):
+        """Smoothly cycle through the palette (used by the idle stirrers)."""
+        n = len(self.palette)
+        k = t % n
+        a = int(k)
+        return self.palette[a] + (self.palette[(a + 1) % n] - self.palette[a]) * (k - a)
+
+    def on_key(self, col, row):
+        S, now = self.S, time.time()
+        last = self.last_key
+        if last and now - last[2] < 1.5 and (last[0], last[1]) != (col, row):
+            dx = (col - last[0] + self.g.cols / 2) % self.g.cols - self.g.cols / 2   # typing direction
+            dy = (row - last[1] + self.g.rows / 2) % self.g.rows - self.g.rows / 2
+        else:
+            a = random.uniform(0, 2 * math.pi)
+            dx, dy = math.cos(a), math.sin(a)
+        n = math.hypot(dx, dy) or 1.0
+        speed = self.p["splat_force"] * S
+        colour = self.palette[self.next_colour % len(self.palette)]
+        self.next_colour += 1
+        self.splat(col * S + (S - 1) / 2, row * S + (S - 1) / 2, speed * dx / n, speed * dy / n,
+                   colour, self.p["splat_radius"] * S * 0.5, 1.0)
+        self.last_key = (col, row, now)
+
+    def stir(self, dt):
+        """Two slow wandering stirrers so the fluid is never completely still."""
+        amb = self.p["ambient"]
+        if amb <= 0:
+            return
+        for k, phase in ((0, 0.0), (1, 2.1)):
+            t = self.t * (0.11 + 0.04 * k) + phase
+            x = self.W * (0.5 + 0.45 * math.sin(t * 1.3))
+            y = self.H * (0.5 + 0.40 * math.sin(t * 2.1 + k))
+            vx, vy = math.cos(t * 1.3) * 1.3, math.cos(t * 2.1 + k) * 2.1 * self.H / self.W
+            n = math.hypot(vx, vy) or 1.0
+            acc = amb * 12.0 * self.S
+            self.splat(x, y, acc * dt * vx / n, acc * dt * vy / n,
+                       self.palette_at(self.t * 0.08 + k * len(self.palette) / 2), self.S * 0.7, amb * 1.2 * dt)
+
+    def step(self, dt):
+        self.t += dt
+        self.stir(dt)
+        # vorticity confinement: push fluid around existing vortices, which keeps the swirls alive
+        w = self.ddx(self.v) - self.ddy(self.u)
+        aw = np.abs(w)
+        nx, ny = self.ddx(aw), self.ddy(aw)
+        n = np.sqrt(nx * nx + ny * ny) + 1e-6
+        eps = self.p["vorticity"]
+        self.u += dt * eps * (ny / n) * w
+        self.v -= dt * eps * (nx / n) * w
+        self.project()
+        # advection: carry velocity and colour along the flow (semi-Lagrangian)
+        bx, by = self.X - dt * self.u, self.Y - dt * self.v
+        self.u, self.v = self.sample(self.u, bx, by), self.sample(self.v, bx, by)
+        self.project()
+        fade = math.exp(-self.p["motion_fade"] * dt)
+        self.u *= fade
+        self.v *= fade
+        self.dye = self.sample(self.dye, self.X - dt * self.u, self.Y - dt * self.v)
+        self.dye *= math.exp(-self.p["colour_fade"] * dt)
+        np.clip(self.dye, 0.0, 1.5, out=self.dye)
+
+    def render(self, dt):
+        self.step(dt * self.p["speed"])
+        S, g = self.S, self.g
+        keys = self.dye.reshape(g.rows, S, g.cols, S, 3).mean(axis=(1, 3))   # average per key
+        keys = np.clip(keys, 0.0, 1.0) ** 0.8 * 255
+        px = np.zeros((g.n, 3))
+        px[self.idx] = keys[self.rows, self.cols]
+        return px.tolist()
+
+
+EFFECTS = {"life": Life, "fluid": Fluid}
+ORDER = list(EFFECTS)
+
+
 class App:
     def __init__(self, cfg):
         self.cfg = cfg
-        self.brightness = cfg["brightness"]
+        state = load_state()
         try:
-            with open(STATE_FILE) as f:
-                self.brightness = float(json.load(f)["brightness"])
-        except Exception:
-            pass
+            self.brightness = float(state.get("brightness", cfg["brightness"]))
+        except (TypeError, ValueError):
+            self.brightness = cfg["brightness"]
+        start = cfg.get("effect_override") or state.get("effect") or cfg["effect"]
+        self.effect_name = start if start in EFFECTS else ORDER[0]
+        self.wanted = self.effect_name         # set by the hotkey thread, applied by the frame loop
         self.rctrl = False
         self.pending = []                      # key cells pressed since the last frame
-        self.life = None
+        self.fx = None
 
     # input runs on pynput's thread; only queue events here
     def on_press(self, key):
@@ -287,11 +469,12 @@ class App:
         if self.rctrl and key in (K.up, K.down):
             step = 0.1 if key == K.up else -0.1
             self.brightness = round(min(1.0, max(0.1, self.brightness + step)), 2)
-            try:
-                with open(STATE_FILE, "w") as f:
-                    json.dump({"brightness": self.brightness}, f)
-            except OSError:
-                pass
+            save_state(brightness=self.brightness)
+            return
+        if self.rctrl and key in (K.left, K.right):
+            i = ORDER.index(self.wanted) + (1 if key == K.right else -1)
+            self.wanted = ORDER[i % len(ORDER)]
+            save_state(effect=self.wanted)
             return
         name = key_name(key)
         if name:
@@ -343,26 +526,31 @@ class App:
             dev.set_mode("direct")
         except Exception:
             pass
-        same = self.life is not None and (self.life.g.cols, self.life.g.rows, self.life.g.n) == (grid.cols, grid.rows, grid.n)
+        same = self.fx is not None and (self.fx.g.cols, self.fx.g.rows, self.fx.g.n) == (grid.cols, grid.rows, grid.n)
         if same:
-            self.life.g = grid                 # keep the running game across reconnects
+            self.fx.g = grid                   # keep the running effect across reconnects
         else:
-            self.life = Life(self.cfg, grid)
+            self.fx = EFFECTS[self.effect_name](self.cfg, grid)
         return grid
 
     def run_device(self, client, dev):
         grid = self.attach(dev)
-        log("running on %s (%d x %d grid, %d LEDs)" % (dev.name, grid.cols, grid.rows, grid.n))
+        log("running %s on %s (%d x %d grid, %d LEDs)" % (self.effect_name, dev.name, grid.cols, grid.rows, grid.n))
         period = 1.0 / self.cfg["fps"]
         last, last_check = time.time(), time.time()
         while True:
             now = time.time()
             dt, last = min(0.1, now - last), now
+            if self.wanted != self.effect_name:
+                self.effect_name = self.wanted
+                self.fx = EFFECTS[self.effect_name](self.cfg, grid)
+                self.pending.clear()
+                log("switched to", self.effect_name)
             while self.pending:
                 cell = grid.cell_of.get(self.pending.pop(0))
                 if cell:
-                    self.life.drop_glider(*cell)
-            px = self.life.render(dt)
+                    self.fx.on_key(*cell)
+            px = self.fx.render(dt)
             b = self.brightness
             ok = True
             try:
@@ -406,11 +594,13 @@ class App:
 
 
 def main():
-    p = argparse.ArgumentParser(description="Conway's Game of Life on an OpenRGB keyboard.")
+    p = argparse.ArgumentParser(description="Reactive lighting effects (Game of Life, fluid) on an OpenRGB keyboard.")
     p.add_argument("--config", default=os.path.join(HERE, "config.json"), help="path to config.json")
     p.add_argument("--list", action="store_true", help="list OpenRGB devices and exit")
+    p.add_argument("--effect", choices=ORDER, help="start with this effect")
     args = p.parse_args()
     cfg = load_config(args.config)
+    cfg["effect_override"] = args.effect
     if args.list:
         ensure_openrgb(cfg)
         client = OpenRGBClient(cfg["host"], cfg["port"], "OpenRGB-Game-of-Life")

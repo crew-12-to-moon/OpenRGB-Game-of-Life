@@ -49,7 +49,8 @@ Unplug the cable or switch back to 2.4 GHz / Bluetooth and the keyboard returns 
 | You want to | Do this |
 |---|---|
 | Brighter / dimmer | Hold **Right Ctrl**, press **Up** / **Down** |
-| Drop a glider | Press any key, the glider starts under it |
+| Switch effect (Game of Life ↔ fluid) | Hold **Right Ctrl**, press **Left** / **Right** |
+| Drop a glider (life) / splash colour (fluid) | Press any key |
 | Restart | `scripts\windows\start.ps1` |
 | Stop until next login | `scripts\windows\stop.ps1` |
 | Stop starting at login | `scripts\windows\uninstall.ps1` |
@@ -69,6 +70,8 @@ Edit `config.json`, then run `scripts\windows\start.ps1`. The current scheme:
 ```
 On the Swarm 75's LEDs, **pure channels look best**: red, green, blue and full mixes like yellow `[255, 255, 0]` or cyan `[0, 255, 255]`.
 In-between mixes (purples, lavender, warm whites) tend to look washed out or muddy on this keyboard.
+
+The fluid effect's colours are the `fluid.palette` list in the same file (one colour per key press, in turn).
 
 ## Troubleshooting
 

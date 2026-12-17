@@ -4,6 +4,7 @@
   "port": 6742,
   "launch_openrgb": true,
   "openrgb_path": "",
+  "effect": "life",
   "step_seconds": 0.8,
   "seed_density": 0.33,
   "stale_generations": 12,
@@ -17,5 +18,16 @@
     "empty": [0, 0, 0]
   },
   "age_start": 3,
-  "age_full": 14
+  "age_full": 14,
+  "fluid": {
+    "palette": [[255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 90, 255]],
+    "resolution": 4,
+    "speed": 1.0,
+    "splat_force": 8.0,
+    "splat_radius": 1.6,
+    "vorticity": 4.0,
+    "colour_fade": 0.45,
+    "motion_fade": 0.35,
+    "ambient": 0.35
+  }
 }
